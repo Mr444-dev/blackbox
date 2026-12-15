@@ -4,6 +4,19 @@
 
 <h1 align="center">Blackbox</h1>
 
+A retry should never count as a second order update. Blackbox writes a workflow change and its outgoing event together in PostgreSQL. The consumer uses a stable event ID to recognize the same change at a different Kafka offset.
+
+![A trace of two Kafka offsets with one event ID and a single projection update](docs/interactive-preview.jpg)
+
+**[Replay a delivery](https://portfolio.michaelrusinek.workers.dev/demos/blackbox/)** · [Case study](https://portfolio.michaelrusinek.workers.dev/work/blackbox/) · [Browser source](demo/)
+
+**Try it.** Start with two deliveries and one projection update. Switch from **Consumer + EventId** to **Consumer + offset**. Then roll back a new event and retry it. The counters come from a synthetic browser model. To inspect actual database writes, use the Compose walkthrough below.
+
+**Worker behavior.** The dispatcher skips a row for the rest of the current poll after a retryable publish error. Other pending rows remain eligible. The next poll can retry the failed row. This is a per-poll limit, with no delay shared across workers.
+
+From the repository root, run `python -m http.server 8000 --bind 127.0.0.1 --directory demo` and open [localhost:8000](http://localhost:8000/). The browser view needs no account or API key.
+
+
 <p align="center"><strong>.NET 10 distributed-order processing with PostgreSQL, Kafka, and a transactional outbox.</strong></p>
 
 <p align="center"><img src="https://img.shields.io/badge/.NET-10-512BD4?logo=dotnet&amp;logoColor=white" alt=".NET 10"> <img src="https://img.shields.io/badge/PostgreSQL-4169E1?logo=postgresql&amp;logoColor=white" alt="PostgreSQL"> <img src="https://img.shields.io/badge/Kafka-231F20?logo=apachekafka&amp;logoColor=white" alt="Kafka"> <img src="https://img.shields.io/badge/Source-All%20rights%20reserved-red.svg" alt="All rights reserved"></p>
@@ -18,7 +31,7 @@
 
 Blackbox explores order processing across an HTTP API, PostgreSQL, Kafka, a background worker, and an in-process carrier failure simulator. Its central engineering question is how to keep workflow state and event publication consistent across failures and retries. The carrier path does not call a real third-party API.
 
-This repository is an active portfolio prototype, not production software. On 2026-10-15 the current worktree passed a Release build with zero warnings, all 71 unit tests, and all 14 PostgreSQL Testcontainers tests. A previously recorded isolated Compose smoke test created a workflow, observed its live Kafka Inbox receipt and projection, republished the event at a new Kafka offset, and confirmed both remained at one. It also verified that a changed payload with the same EventId and malformed JSON were quarantined, with both EF migrations applied. The final poison-message deduplication refinement is covered by the current PostgreSQL tests; the Compose smoke test was not repeated after that adjustment. This does not simulate a worker crash between database commit and offset commit. GitHub Actions run [#11](https://github.com/Mr444-dev/blackbox/actions/runs/38799910247) on this commit failed before any steps were recorded; its log endpoint returned `BlobNotFound`, and the Compose job was skipped. Remote CI is unresolved. The earlier 32/32 Playwright audit predates this change. See [Engineering Status](ENGINEERING_STATUS.md) for evidence and remaining limits.
+Historical evidence for the prototype. On 2026-10-15 the recorded revision passed a Release build with zero warnings, all 71 unit tests, and all 14 PostgreSQL Testcontainers tests. A previously recorded isolated Compose smoke test created a workflow, observed its live Kafka Inbox receipt and projection, republished the event at a new Kafka offset, and confirmed both remained at one. It also verified that a changed payload with the same EventId and malformed JSON were quarantined, with both EF migrations applied. The final poison-message deduplication refinement is covered by the current PostgreSQL tests; the Compose smoke test was not repeated after that adjustment. This does not simulate a worker crash between database commit and offset commit. GitHub Actions run [#11](https://github.com/Mr444-dev/blackbox/actions/runs/38799910247) on this commit failed before any steps were recorded; its log endpoint returned `BlobNotFound`, and the Compose job was skipped. Remote CI is unresolved. The earlier 32/32 Playwright audit predates this change. See [Engineering Status](ENGINEERING_STATUS.md) for evidence and remaining limits.
 
 ## Recorded demo
 
@@ -314,7 +327,7 @@ The repository contains performance lab plans, but no benchmark result is claime
 - EF Core migrations create and evolve the schema. The initial baseline matches the schema produced by the former `EnsureCreated` bootstrap; an existing database must pass the explicit adoption script before startup. Back up persistent data before schema changes. This remains a portfolio prototype, not a production deployment plan.
 - The Inbox durably deduplicates receipts and updates a workflow-event read model in the same PostgreSQL transaction. The projection is not canonical workflow state. Local Compose verified delivery, a new-offset duplicate, a content conflict, and malformed JSON, but did not inject a worker crash between database commit and offset commit.
 - Inbox poison/conflict messages are persisted in the DLQ with their Kafka transport ID. There is no operator-controlled Inbox quarantine replay API yet; the existing replay route only supports carrier simulator records.
-- The Outbox retries immediately on subsequent worker polls and has a fixed five-attempt ceiling; exponential backoff and operator-controlled replay need further work.
+- The dispatcher defers a retryable failure until a subsequent worker poll and has a fixed five-attempt ceiling; exponential backoff and operator-controlled replay need further work.
 - API key authentication is a simple portfolio example. Production deployment needs managed secrets, key rotation, scoped identities/authorization policies, rate limits, and TLS.
 - CRDT and audit ledger modules are in-memory demonstrations; multiple API replicas do not share their state.
 - The default Compose stack is local development, not a hardened production deployment.

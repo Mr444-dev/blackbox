@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Blackbox | Michael Rusinek</title>
+    <meta name="description" content="Order processing · .NET 10 / PostgreSQL / Kafka" />
+    <link rel="stylesheet" href="style.css" />
+    <script defer src="viewer.js"></script>
+  </head>
+  <body>
+    <header>
+      <nav>
+        <strong
+          ><svg viewBox="0 0 32 32" width="31" height="31" aria-hidden="true">
+            <path
+              fill="currentColor"
+              d="M16 0 31 8 16 16 1 8Z M1 12 16 20 31 12V18L16 26 1 18Z M1 22 16 30 31 22V24L16 32 1 24Z"
+            /></svg
+          >Blackbox</strong
+        ><span class="tag">Order processing · .NET 10 / PostgreSQL / Kafka</span
+        ><a href="https://github.com/Mr444-dev/blackbox">Source ↗</a>
+      </nav>
+    </header>
+    <main>
+      <div class="row even">
+        <div>
+          <div class="eyebrow">Delivery simulator &nbsp; / &nbsp; order 10482</div>
+          <h1>What happens on redelivery?</h1>
+        </div>
+        <button id="restart">↺ &nbsp; Reset trace</button>
+      </div>
+      <p>
+        Replay an event at another Kafka offset and see which writes survive. This example runs
+        locally with synthetic events.
+      </p>
+      <div class="split">
+        <section class="panel">
+          <div class="row even">
+            <h2>Event flow</h2>
+            <code>WorkflowCreated.v1</code>
+          </div>
+          <div class="flow">
+            <div><small>01 &nbsp; API</small><b>Outbox</b><span id="events"></span></div>
+            <i>→</i>
+            <div><small>02 &nbsp; Broker</small><b>Kafka</b><span id="sends"></span></div>
+            <i>→</i>
+            <div><small>03 &nbsp; SQL</small><b>Inbox</b><span id="writes"></span></div>
+          </div>
+          <div class="row even">
+            <h2>Delivery log</h2>
+            <small>Latest first</small>
+          </div>
+          <div id="log" role="list"></div>
+        </section>
+        <aside class="panel">
+          <small>Projection updates</small>
+          <div class="row">
+            <strong class="big" id="effects"></strong><span class="pill" id="badge"></span>
+          </div>
+          <div class="rule"></div>
+          <small>Consumer</small><code>workflow-summary</code>
+          <div class="spaced">
+            <small>Deduplication key</small
+            ><select id="mode" aria-label="Deduplication key">
+              <option value="event">Consumer + EventId</option>
+              <option value="offset">Consumer + offset (contrast)</option>
+            </select>
+          </div>
+          <p id="explain" aria-live="polite"></p>
+          <div class="actions">
+            <button id="replay" class="primary">↻ &nbsp; Replay same event</button
+            ><button id="fail">Roll back a new event</button
+            ><button id="retry" disabled>Retry rolled back event</button>
+          </div>
+        </aside>
+      </div>
+      <p class="spaced mini">
+        Every delivery uses the same topic and partition. Change the key to recompute the trace. The
+        unique constraint protects one consumer’s read model. Kafka can still deliver duplicates.
+      </p>
+    </main>
+  </body>
+</html>

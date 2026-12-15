@@ -29,6 +29,9 @@ public class OutboxProcessor : IOutboxProcessor
 
     public async Task<int> ProcessPendingMessagesAsync(int batchSize = 50, CancellationToken ct = default)
     {
+        // A broker outage must not exhaust the same row's retry budget in one poll.
+        // Leave retryable rows for the next poll and let later rows make progress.
+        var deferred = new List<Guid>();
         int processedCount = 0;
         for (var i = 0; i < batchSize; i++)
         {
@@ -36,10 +39,11 @@ public class OutboxProcessor : IOutboxProcessor
             // If the process crashes before commit, PostgreSQL rolls back and the row is retried.
             await using var transaction = await _dbContext.Database.BeginTransactionAsync(ct);
             var messages = await _dbContext.OutboxMessages
-                .FromSqlRaw("""
+                .FromSqlInterpolated($"""
                     SELECT * FROM outbox_messages
                     WHERE status = 'Pending'
-                    ORDER BY created_at
+                    AND id <> ALL ({deferred.ToArray()}::uuid[])
+                    ORDER BY created_at, id
                     LIMIT 1
                     FOR UPDATE SKIP LOCKED
                     """)
@@ -59,10 +63,18 @@ public class OutboxProcessor : IOutboxProcessor
                 message.MarkPublished();
                 processedCount++;
             }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                throw;
+            }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Failed to publish outbox message {MessageId} to topic {Topic}.", message.Id, message.Topic);
                 message.MarkRetryableFailure(ex.Message, maxAttempts: 5);
+                if (message.Status == OutboxStatus.Pending)
+                {
+                    deferred.Add(message.Id);
+                }
 
                 if (message.Status == OutboxStatus.Failed)
                 {
