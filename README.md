@@ -38,7 +38,9 @@ A worker holds the Outbox row lock during publication. The producer has a 15 sec
 
 ## Inspect the evidence
 
-[Blackbox CI on revision 080b146](https://github.com/Mr444-dev/blackbox/actions/runs/49528044106) recorded 71 unit tests, 14 PostgreSQL integration tests and 32 Playwright API scenarios passing. The workflow also checked Kafka delivery. These figures describe that revision. See [current CI](https://github.com/Mr444-dev/blackbox/actions/workflows/ci.yml) and the [verification history](ENGINEERING_STATUS.md) for scope.
+[Blackbox CI on revision b46c8f7](https://github.com/Mr444-dev/blackbox/actions/runs/49798609650) recorded 71 unit tests, 14 PostgreSQL integration tests and 32 Playwright API scenarios passing. The workflow also checked Kafka delivery. These figures describe that revision. See [current CI](https://github.com/Mr444-dev/blackbox/actions/workflows/ci.yml) and the [verification history](ENGINEERING_STATUS.md) for scope.
+
+The Compose job now exports a `delivery-cohorts` CSV from the running stack. It groups synthetic traffic by event type and reports missing receipts alongside latency, so an incomplete cohort stays visible. Download it from the workflow run or reproduce it with the [SQL query](scripts/delivery-cohorts.sql).
 
 * Run the [browser inspector](demo/) to compare republishing with retrying a rolled back transaction. Export the synthetic attempts as CSV.
 * Use [the trace API](src/Blackbox.Api/WorkflowTrace.cs) to inspect a local workflow without exposing the order body.

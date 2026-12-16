@@ -33,6 +33,10 @@ Resource records use the SKU as their Kafka key. The query follows `payload.Work
 
 ## Export actual database cohorts for Tableau
 
+The Compose job in [GitHub Actions](https://github.com/Mr444-dev/blackbox/actions/workflows/ci.yml) records its synthetic workload before shutdown. Open the job summary or download the `delivery-cohorts` artifact within 14 days. The report captures a single instant after the first observed publication, receipt and projection. More events may be in flight.
+
+Each row covers one UTC creation day and one event type. Filter to a single `snapshot_utc` when combining repeated extracts. Otherwise you can count a single event several times. Use `event_type` for the breakdown and show `timed_receipts` next to latency. A p95 computed from two receipts simply describes those two samples.
+
 From the repository root in Bash, with PostgreSQL running, use
 
 ```bash
@@ -40,6 +44,6 @@ docker compose exec -T postgres psql -X -q -U blackbox_user -d blackbox_db -v ON
   < scripts/delivery-cohorts.sql > delivery-cohorts.csv
 ```
 
-In Tableau put `created_day_utc` on columns and stack `matched_receipts`, `mismatched_receipts` and `missing_receipts` on rows. Their sum should equal `outbox_rows`. Compute coverage as `SUM([matched_receipts])/SUM([outbox_rows])`. Keep pending rows in the denominator. The export contains counts and durations, with no order IDs, payloads, keys or exception messages.
+In Tableau put `created_day_utc` on columns and stack `matched_receipts`, `mismatched_receipts` and `missing_receipts` on rows. Their sum should equal `outbox_rows`. Compute coverage as `SUM([matched_receipts])/SUM([outbox_rows])`. Keep pending rows in the denominator. The export contains aggregated metrics and allowlisted event labels. It omits order IDs, payloads, keys and exception messages.
 
 The timers measure elapsed time from Outbox creation to Inbox insertion across application clocks. Negative intervals appear in `reversed_clocks` and are excluded from quantiles. Missing and mismatched receipts are also excluded. A blank percentile has no eligible observations. Daily p95 values cannot be averaged to get a period p95. Export time matters because recent cohorts can still fill in. These rows cannot establish Kafka lag, duplicate delivery counts or end user latency.
