@@ -262,6 +262,10 @@ namespace Blackbox.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<DateTime?>("AvailableAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("available_at");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
@@ -275,6 +279,10 @@ namespace Blackbox.Infrastructure.Persistence.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)")
                         .HasColumnName("event_type");
+
+                    b.Property<Guid?>("LeaseId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("lease_id");
 
                     b.Property<string>("MessageKey")
                         .IsRequired()
@@ -308,6 +316,13 @@ namespace Blackbox.Infrastructure.Persistence.Migrations
                         .HasColumnName("topic");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("CreatedAt", "Id")
+                        .HasDatabaseName("ix_outbox_dispatch")
+                        .HasFilter("status IN ('Pending', 'Processing')");
+
+                    b.HasIndex("MessageKey", "CreatedAt")
+                        .HasDatabaseName("ix_outbox_trace");
 
                     b.ToTable("outbox_messages", (string)null);
                 });

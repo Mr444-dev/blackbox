@@ -23,7 +23,7 @@ builder.Services.AddSingleton<IProducer<string, string>>(_ => new ProducerBuilde
         BootstrapServers = kafkaBootstrapServers,
         EnableIdempotence = true,
         Acks = Acks.All,
-        // A database lock is held for this call. Bound an unavailable broker.
+        // Keep the delivery timeout well below the 60 second outbox lease.
         MessageTimeoutMs = 15000
     }).Build());
 builder.Services.AddSingleton<IEventPublisher, KafkaEventPublisher>();

@@ -100,7 +100,9 @@ public sealed class DatabaseMigrationTests : IClassFixture<PostgreSqlFixture>
             Assert.True(result.ExitCode == 0, $"stdout: {result.Stdout}{Environment.NewLine}stderr: {result.Stderr}");
 
             Assert.Contains(BaselineMigrationId, await dbContext.Database.GetAppliedMigrationsAsync());
-            Assert.Single(await dbContext.Database.GetPendingMigrationsAsync());
+            Assert.Equal(
+                new[] { "20261015200037_AddInboxProjectionAndQuarantineDeduplication", "20261216133022_LeaseOutboxDispatch" },
+                await dbContext.Database.GetPendingMigrationsAsync());
 
             await dbContext.Database.MigrateAsync();
 
