@@ -46,6 +46,21 @@ A worker holds the Outbox row lock during publication. The producer has a 15 sec
 * Use [the trace API](src/Blackbox.Api/WorkflowTrace.cs) to inspect a local workflow without exposing the order body.
 * Read [the measurement guide](docs/delivery-inspector.md) to export real PostgreSQL cohorts for Tableau and interpret missing receipts and clock skew.
 
+## The first reading missed 51 receipts
+
+I kept the stack running after the API scenarios finished. In [run 49801958877](https://github.com/Mr444-dev/blackbox/actions/runs/49801958877), each event type had the same Outbox count at both readings. The number of matching receipts changed.
+
+| PostgreSQL observation | Outgoing events | Matching receipts | Still pending | Creation events timed | Creation p95 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| First | 85 | 34 | 51 | 22 of 63 | 933 ms |
+| 10.148 s later | 85 | 85 | 0 | 63 of 63 | 1,136 ms |
+
+![Matching receipts by event type for both observations](docs/measurements/49801958877/Blackbox_Receipts.png)
+
+The early p95 left out 41 creation events. When those events became visible the p95 rose by about 203 ms. The sample changed, so that increase alone cannot establish a slowdown. The follow up only bounds when the backlog cleared. Both observations come from one synthetic workload.
+
+[Read the executed notebook](docs/measurements/49801958877/Blackbox_Kafka_Receipts.ipynb) · [Download the Tableau data](docs/measurements/49801958877/Blackbox_Tableau.csv) · [Understand the SQL](docs/delivery-inspector.md#export-actual-database-cohorts-for-tableau)
+
 ## Requirements
 
 - .NET SDK 10
