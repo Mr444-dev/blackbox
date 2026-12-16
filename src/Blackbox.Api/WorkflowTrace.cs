@@ -14,12 +14,21 @@ internal static class WorkflowTrace
         var rows = await db.Database.SqlQuery<TraceRow>($"""
             SELECT w.status AS "WorkflowStatus", w.version AS "Version",
                    COALESCE(p.event_count, 0) AS "Projected",
+                   stock.active AS "ActiveUnits", stock.released AS "ReleasedUnits",
+                   stock.consumed AS "ConsumedUnits",
                    o.payload ->> 'EventId' AS "EventId", o.event_type AS "EventType",
                    o.status AS "Dispatch", o.retry_count AS "Retries",
                    o.created_at AS "CreatedAt", o.published_at AS "PublishedAt",
                    i.created_at AS "ReceivedAt",
                    CASE WHEN i.id IS NULL THEN NULL ELSE i.payload = o.payload END AS "Matches"
             FROM workflows w
+            CROSS JOIN LATERAL (
+                SELECT COALESCE(SUM(quantity) FILTER (WHERE status = 'Active'), 0) AS active,
+                       COALESCE(SUM(quantity) FILTER (WHERE status = 'Released'), 0) AS released,
+                       COALESCE(SUM(quantity) FILTER (WHERE status = 'Consumed'), 0) AS consumed
+                FROM resource_reservations
+                WHERE workflow_id = w.id
+            ) stock
             LEFT JOIN workflow_event_projections p ON p.workflow_id = w.id
             LEFT JOIN outbox_messages o ON o.payload ->> 'WorkflowId' = w.id::text
             LEFT JOIN inbox_messages i ON i.consumer_name = {InboxMessageProcessor.ConsumerGroup}
@@ -40,6 +49,7 @@ internal static class WorkflowTrace
             workflow.WorkflowStatus,
             workflow.Version,
             workflow.Projected,
+            stock = new { workflow.ActiveUnits, workflow.ReleasedUnits, workflow.ConsumedUnits },
             truncated = rows.Count > 100,
             events = rows.Take(100).Where(row => row.CreatedAt.HasValue).Select(row => new
             {
@@ -54,6 +64,9 @@ internal static class WorkflowTrace
         public required string WorkflowStatus { get; init; }
         public int Version { get; init; }
         public long Projected { get; init; }
+        public long ActiveUnits { get; init; }
+        public long ReleasedUnits { get; init; }
+        public long ConsumedUnits { get; init; }
         public string? EventId { get; init; }
         public string? EventType { get; init; }
         public string? Dispatch { get; init; }

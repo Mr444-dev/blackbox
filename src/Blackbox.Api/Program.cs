@@ -461,7 +461,25 @@ app.MapPost("/api/v1/workflows/saga", async (
     [FromServices] Blackbox.Infrastructure.External.ICarrierService carrierService,
     [FromServices] ILoggerFactory loggerFactory) =>
 {
-    var workflow = await orchestrator.StartWorkflowAsync(request.CorrelationId, "{\"saga\":\"fulfillment\"}");
+    if (!FulfillmentIdentity.Valid(request))
+        return Results.BadRequest(new { error = "Provide a valid correlation ID, SKU, destination, positive amount and positive quantity." });
+
+    WorkflowInstance workflow;
+    try
+    {
+        workflow = await orchestrator.StartWorkflowAsync(request.CorrelationId, FulfillmentIdentity.Payload(request));
+    }
+    catch (WorkflowInvariantException ex)
+    {
+        BlackboxObservability.InvariantViolationsCounter.Add(1);
+        return Results.Conflict(new { error = ex.Message });
+    }
+
+    // A replay can inspect the persisted outcome without booking a second shipment.
+    // The locked transition also protects two callers that both observe Created.
+    if (workflow.Status != WorkflowStatus.Created)
+        return Results.Conflict(new { workflowId = workflow.Id, status = workflow.Status.ToString(),
+            trace = $"/api/v1/workflows/{workflow.Id}/trace" });
 
     var saga = new Blackbox.Core.Saga.SagaOrchestrator<Blackbox.Infrastructure.Saga.FulfillmentSagaContext>(
         loggerFactory.CreateLogger("FulfillmentSaga"))

@@ -31,9 +31,19 @@ Open the file below the simulator. The API reads one PostgreSQL statement snapsh
 
 Resource records use the SKU as their Kafka key. The query follows `payload.WorkflowId` so it includes both resource and workflow topics. This diagnostic can scan the Outbox. Inspect the query plan before using it as a polling endpoint on a large database.
 
+The trace also reports units reserved, consumed and released for this workflow. The SQL aggregates reservations before joining event rows, so multiple events cannot multiply a stock count. The inspector flags open reservations on terminal workflows for manual reconciliation. It never writes to the database or repairs historical allocations.
+
+## What if a client retries a shipment?
+
+The saga endpoint identifies a request by correlation ID and compares a versioned digest of its SKU, quantity, decimal amount, exact destination string and simulated failure flag. Equivalent decimal scales produce the same identity. A changed request under the same key returns HTTP 409. So do keys from the older constant saga payload, whose original inputs cannot be recovered. Inspect those orders before deciding how to proceed.
+
+An identical retry after reservation returns HTTP 409 with the current workflow ID, state and trace path. A caller racing the initial reservation may instead get `RESERVATION_REJECTED` with that ID. A workflow still in `Created` can attempt the reservation again. The carrier and payment steps are simulations. The digest reduces plaintext propagation but remains sensitive. It does not authenticate a caller or provide durable recovery of external side effects.
+
 ## Export actual database cohorts for Tableau
 
-The Compose job in [GitHub Actions](https://github.com/Mr444-dev/blackbox/actions/workflows/ci.yml) records its synthetic workload before shutdown. Open the job summary or download the `delivery-cohorts` artifact within 14 days. The report captures a single instant after the first observed publication, receipt and projection. More events may be in flight.
+The Compose job in [GitHub Actions](https://github.com/Mr444-dev/blackbox/actions/workflows/ci.yml) records its synthetic workload before shutdown. Open the job summary or download the `delivery-cohorts` artifact within 14 days. The first snapshot follows the first observed publication, receipt and projection. The second follows a ten second pause. Use the timestamps to calculate the actual interval. The publisher keeps running between observations.
+
+The [first single capture](https://github.com/Mr444-dev/blackbox/actions/runs/49801283251) showed 25 matching receipts and 60 pending publications across 85 Outbox rows. That raised a question. Does the backlog clear if the stack stays up? Compare both files **within a single run** by event type. Check that the Outbox population stayed constant before interpreting a change in coverage. Never add counts from repeated observations of the same population.
 
 Each row covers one UTC creation day and one event type. Filter to a single `snapshot_utc` when combining repeated extracts. Otherwise you can count a single event several times. Use `event_type` for the breakdown and show `timed_receipts` next to latency. A p95 computed from two receipts simply describes those two samples.
 

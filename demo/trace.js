@@ -15,6 +15,9 @@
   }
 
   function show(data) {
+    const stock = data?.stock;
+    if (stock !== undefined && (!stock || !count(stock.activeUnits) ||
+        !count(stock.releasedUnits) || !count(stock.consumedUnits))) throw new Error('Invalid stock');
     if (data?.schema !== 'blackbox.workflow.v1' || !uuid(data.workflowId) ||
         !status(data.workflowStatus) || !count(data.version) || !count(data.projected) ||
         typeof data.truncated !== 'boolean' || !Array.isArray(data.events) ||
@@ -22,6 +25,18 @@
       throw new Error('Invalid snapshot');
     }
     const list = document.createDocumentFragment();
+    if (stock) {
+      const summary = document.createElement('p');
+      summary.textContent = 'Inventory · ' + stock.activeUnits + ' reserved · ' +
+        stock.consumedUnits + ' consumed · ' + stock.releasedUnits + ' released';
+      list.append(summary);
+      if (stock.activeUnits && ['Completed', 'Failed', 'Cancelled'].includes(data.workflowStatus)) {
+        const warning = document.createElement('strong');
+        warning.className = 'warn';
+        warning.textContent = 'Review stock. This terminal workflow still holds reserved units.';
+        list.append(warning);
+      }
+    }
     for (const event of data.events) {
       const row = document.createElement('div');
       row.className = 'trace-row';

@@ -97,22 +97,28 @@ jobs:
         shell: bash
         run: |
           mkdir -p "$RUNNER_TEMP/delivery"
-          docker compose exec -T postgres psql -X -q -U blackbox_user -d blackbox_db -v ON_ERROR_STOP=1 \
-            < scripts/delivery-cohorts.sql > "$RUNNER_TEMP/delivery/delivery-cohorts.csv"
+          capture_cohorts() {
+            docker compose exec -T postgres psql -X -q -U blackbox_user -d blackbox_db -v ON_ERROR_STOP=1 \
+              < scripts/delivery-cohorts.sql > "$RUNNER_TEMP/delivery/$1.csv"
+          }
+          capture_cohorts delivery-cohorts
+          sleep 10
+          capture_cohorts delivery-followup
           {
-            echo "## Blackbox delivery snapshot"
-            echo "Synthetic API traffic in the CI stack. Observed at one instant during teardown."
+            echo "## Blackbox delivery snapshots"
+            echo "Synthetic API traffic in the CI stack. Two observations with a ten second pause before teardown."
             echo "Source revision $(git rev-parse HEAD)"
             echo
             echo '~~~csv'
             cat "$RUNNER_TEMP/delivery/delivery-cohorts.csv"
+            tail -n +2 "$RUNNER_TEMP/delivery/delivery-followup.csv"
             echo '~~~'
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Upload aggregate delivery evidence
         uses: actions/upload-artifact@v6
         with:
           name: delivery-cohorts
-          path: ${{ runner.temp }}/delivery/delivery-cohorts.csv
+          path: ${{ runner.temp }}/delivery/*.csv
           if-no-files-found: error
           retention-days: 14
       - name: Upload Playwright report
