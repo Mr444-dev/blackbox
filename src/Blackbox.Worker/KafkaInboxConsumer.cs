@@ -6,7 +6,7 @@ namespace Blackbox.Worker;
 public sealed class KafkaInboxConsumer : BackgroundService
 {
     // The v2 group uses logical domain EventIds rather than broker coordinates for deduplication.
-    private const string ConsumerName = "blackbox-inbox-v2";
+    private const string ConsumerName = InboxMessageProcessor.ConsumerGroup;
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly ILogger<KafkaInboxConsumer> _logger;
     private readonly string _bootstrapServers;

@@ -38,7 +38,8 @@ public class ResourceRepository : IResourceRepository
         }
 
         const string sql = """
-            SELECT id, name, available_quantity AS AvailableQuantity, allocated_quantity AS AllocatedQuantity, version, updated_at AS UpdatedAt
+            SELECT id, name, available_quantity AS AvailableQuantity, allocated_quantity AS AllocatedQuantity,
+                   consumed_quantity AS ConsumedQuantity, version, updated_at AS UpdatedAt
             FROM resources
             WHERE id = @ResourceId
             FOR UPDATE;
@@ -69,6 +70,7 @@ public class ResourceRepository : IResourceRepository
             UPDATE resources
             SET available_quantity = @AvailableQuantity,
                 allocated_quantity = @AllocatedQuantity,
+                consumed_quantity = @ConsumedQuantity,
                 version = @Version,
                 updated_at = @UpdatedAt
             WHERE id = @Id;
@@ -80,6 +82,7 @@ public class ResourceRepository : IResourceRepository
             {
                 resource.AvailableQuantity,
                 resource.AllocatedQuantity,
+                resource.ConsumedQuantity,
                 resource.Version,
                 resource.UpdatedAt,
                 resource.Id
@@ -87,7 +90,8 @@ public class ResourceRepository : IResourceRepository
             transaction: currentTransaction,
             cancellationToken: cancellationToken);
 
-        await connection.ExecuteAsync(command);
+        if (await connection.ExecuteAsync(command) != 1)
+            throw new DbUpdateConcurrencyException("Expected to update one locked inventory item.");
     }
 
     public async Task AddReservationAsync(ResourceReservation reservation, CancellationToken cancellationToken = default)

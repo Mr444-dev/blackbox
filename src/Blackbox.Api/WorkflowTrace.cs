@@ -1,0 +1,66 @@
+using Blackbox.Infrastructure.Persistence;
+using Blackbox.Infrastructure.Services;
+using Microsoft.EntityFrameworkCore;
+
+namespace Blackbox.Api;
+
+internal static class WorkflowTrace
+{
+    internal static async Task<IResult> ReadAsync(Guid id, BlackboxDbContext db, CancellationToken ct)
+    {
+        // Use one statement so a concurrent commit cannot split the snapshot.
+        // Resource events are keyed by SKU, so match the envelope's workflow ID.
+        // Restrict output to operational fields. Never return the order payload.
+        var rows = await db.Database.SqlQuery<TraceRow>($"""
+            SELECT w.status AS "WorkflowStatus", w.version AS "Version",
+                   COALESCE(p.event_count, 0) AS "Projected",
+                   o.payload ->> 'EventId' AS "EventId", o.event_type AS "EventType",
+                   o.status AS "Dispatch", o.retry_count AS "Retries",
+                   o.created_at AS "CreatedAt", o.published_at AS "PublishedAt",
+                   i.created_at AS "ReceivedAt",
+                   CASE WHEN i.id IS NULL THEN NULL ELSE i.payload = o.payload END AS "Matches"
+            FROM workflows w
+            LEFT JOIN workflow_event_projections p ON p.workflow_id = w.id
+            LEFT JOIN outbox_messages o ON o.payload ->> 'WorkflowId' = w.id::text
+            LEFT JOIN inbox_messages i ON i.consumer_name = {InboxMessageProcessor.ConsumerGroup}
+                AND i.message_id = o.payload ->> 'EventId'
+            WHERE w.id = {id}
+            ORDER BY o.created_at, o.id
+            LIMIT 101
+            """).ToListAsync(ct);
+
+        if (rows.Count == 0)
+            return Results.NotFound(new { error = $"Workflow {id} not found." });
+
+        var workflow = rows[0];
+        return Results.Ok(new
+        {
+            schema = "blackbox.workflow.v1",
+            workflowId = id,
+            workflow.WorkflowStatus,
+            workflow.Version,
+            workflow.Projected,
+            truncated = rows.Count > 100,
+            events = rows.Take(100).Where(row => row.CreatedAt.HasValue).Select(row => new
+            {
+                row.EventId, row.EventType, row.Dispatch, row.Retries,
+                row.CreatedAt, row.PublishedAt, row.ReceivedAt, row.Matches
+            })
+        });
+    }
+
+    private sealed class TraceRow
+    {
+        public required string WorkflowStatus { get; init; }
+        public int Version { get; init; }
+        public long Projected { get; init; }
+        public string? EventId { get; init; }
+        public string? EventType { get; init; }
+        public string? Dispatch { get; init; }
+        public int? Retries { get; init; }
+        public DateTime? CreatedAt { get; init; }
+        public DateTime? PublishedAt { get; init; }
+        public DateTime? ReceivedAt { get; init; }
+        public bool? Matches { get; init; }
+    }
+}

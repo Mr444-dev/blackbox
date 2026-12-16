@@ -1,7 +1,12 @@
 # Blackbox Engineering Status
 
-**Last reviewed:** 2026-10-15
-**Status:** Portfolio prototype in active development. Not production ready.
+## Evidence by revision
+
+The [December CI run on 080b146](https://github.com/Mr444-dev/blackbox/actions/runs/49528044106) completed both jobs successfully. Its logs report 71 unit, 14 PostgreSQL and 32 Playwright API cases passing. The final job also checked a live Kafka delivery. Earlier runner failures below describe historical revisions.
+
+The new workflow locking, inventory settlement and trace inspection changes postdate that run. They need a separate run. A controlled process interruption between SQL commit and Kafka offset commit remains an open scenario.
+
+## Historical records
 
 ## Inbox redelivery PR verification — 2026-10-15
 
@@ -47,7 +52,7 @@ Verified on the local Windows working tree with .NET SDK 10.0.401, Docker Deskto
 
 An initial runner attempt exposed a port-precedence bug: Compose used the requested alternate port while the runner's readiness URL still targeted the already-running API on port 5000. That attempt reported 27 passes and 5 failures against the wrong, pre-existing instance. I did not reset or remove that existing stack; it may contain data from the attempted test run. The runner fix was followed by the successful 32/32 run against a separate fresh database.
 
-The `.env` contains development-only credentials and is ignored by Git; secret values are not recorded here. The fresh demo stack is still available on loopback at `http://127.0.0.1:55081`; its Compose project is `blackbox-e2e-9a96390d54`. Stop its containers without deleting its database with `docker compose -p blackbox-e2e-9a96390d54 down`.
+The `.env` contains development-only credentials and is ignored by Git; secret values are not recorded here. The historical demo used an isolated loopback stack.
 
 ## Previous verification — 2026-10-06
 
@@ -100,7 +105,7 @@ An earlier version of this file reported 67 passing unit tests; the current coun
 
 ## Recommended next milestones
 
-1. Diagnose why GitHub Actions jobs are failing before runner startup, then obtain a green workflow run; the local .NET checks pass but remote CI remains unresolved.
+1. Exercise competing reserve, complete and fail requests against the same workflow and compare the final stock ledger.
 2. Exercise redelivery and the durable Inbox projection through the live Kafka/PostgreSQL Compose stack, including a worker restart before Kafka offset commit.
 3. Add Outbox retry timestamps/backoff, retryable vs permanent error classification, and operator-controlled DLQ replay for Kafka events.
 4. Export metrics/traces to an actual local collector and verify the endpoints with integration tests.

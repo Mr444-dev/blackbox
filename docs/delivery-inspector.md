@@ -1,0 +1,45 @@
+# Follow an order through Blackbox
+
+## Compare two failure windows
+
+Run `python -m http.server 8000 --bind 127.0.0.1 --directory demo` from the repository root.
+Open [the inspector](http://127.0.0.1:8000). Its initial trace represents one logical event published twice on one partition.
+
+| Action | What changes | Durable effect in the model |
+| --- | --- | --- |
+| Republish first event | New offset, same event ID and JSON | The second insert encounters the unique receipt. Only one projection update survives. |
+| Change payload, reuse ID | Same ID with different content | The original receipt stays intact. A conflict goes to quarantine once per event and consumer. |
+| Roll back, then retry | Same record and offset, two attempts | The first attempt leaves no receipt. The retry can apply it. |
+| Choose the offset rule | Recompute all attempts with an intentionally weaker key | A republish counts twice. A retry of the same rolled back record still applies once. |
+
+The CSV records one **attempt** per row, including rollbacks. The last cumulative value gives committed updates. Never sum that column. IDs are compact synthetic labels. The demo has no network connection to the worker.
+
+## Inspect a local workflow
+
+Start [the Compose stack](../README.md#run-locally). Pass your local key to the shell as `BLACKBOX_API_KEY`. Use a new order or copy the ID from Swagger.
+
+```bash
+curl -fsS -H "X-API-Key: $BLACKBOX_API_KEY" \
+  "http://localhost:5000/api/v1/workflows/$WORKFLOW_ID/trace" -o workflow-trace.json
+```
+
+Open the file below the simulator. The API reads one PostgreSQL statement snapshot and returns up to 100 Outbox rows in creation order. The projection count is for the whole workflow. An unknown workflow returns HTTP 404. The file remains local. Keep it private since it includes operational IDs.
+
+* **Pending with a matching receipt.** Kafka may already have delivered the event before the publisher saved its acknowledgement. Check the publication transaction before retrying.
+* **Published with no receipt.** Check the consumer group and quarantine records. Missing data at one instant cannot establish message loss.
+* **Payload differs.** Investigate the original event and the stored receipt. Reusing an ID for a corrected event conflicts with the original content.
+
+Resource records use the SKU as their Kafka key. The query follows `payload.WorkflowId` so it includes both resource and workflow topics. This diagnostic can scan the Outbox. Inspect the query plan before using it as a polling endpoint on a large database.
+
+## Export actual database cohorts for Tableau
+
+From the repository root in Bash, with PostgreSQL running, use
+
+```bash
+docker compose exec -T postgres psql -X -q -U blackbox_user -d blackbox_db -v ON_ERROR_STOP=1 \
+  < scripts/delivery-cohorts.sql > delivery-cohorts.csv
+```
+
+In Tableau put `created_day_utc` on columns and stack `matched_receipts`, `mismatched_receipts` and `missing_receipts` on rows. Their sum should equal `outbox_rows`. Compute coverage as `SUM([matched_receipts])/SUM([outbox_rows])`. Keep pending rows in the denominator. The export contains counts and durations, with no order IDs, payloads, keys or exception messages.
+
+The timers measure elapsed time from Outbox creation to Inbox insertion across application clocks. Negative intervals appear in `reversed_clocks` and are excluded from quantiles. Missing and mismatched receipts are also excluded. A blank percentile has no eligible observations. Daily p95 values cannot be averaged to get a period p95. Export time matters because recent cohorts can still fill in. These rows cannot establish Kafka lag, duplicate delivery counts or end user latency.

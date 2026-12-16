@@ -97,7 +97,7 @@ const int maxWorkflowPayloadBytes = 256 * 1024;
 static bool ContainsNullCharacter(JsonElement element) => element.ValueKind switch
 {
     JsonValueKind.String => element.GetString()?.Contains('\0') == true,
-    JsonValueKind.Object => element.EnumerateObject().Any(property => ContainsNullCharacter(property.Value)),
+    JsonValueKind.Object => element.EnumerateObject().Any(property => property.Name.Contains('\0') || ContainsNullCharacter(property.Value)),
     JsonValueKind.Array => element.EnumerateArray().Any(ContainsNullCharacter),
     _ => false
 };
@@ -149,7 +149,8 @@ app.MapGet("/health/ready", async (BlackboxDbContext dbContext, CancellationToke
 app.MapPost("/api/v1/workflows", async (
     [FromHeader(Name = "X-Idempotency-Key")] string? idempotencyKey,
     [FromBody] CreateWorkflowRequest request,
-    [FromServices] IWorkflowOrchestrator orchestrator) =>
+    [FromServices] IWorkflowOrchestrator orchestrator,
+    CancellationToken ct) =>
 {
     var correlationId = !string.IsNullOrWhiteSpace(idempotencyKey) 
         ? idempotencyKey 
@@ -159,6 +160,9 @@ app.MapPost("/api/v1/workflows", async (
     {
         return Results.BadRequest(new { error = "Either X-Idempotency-Key header or correlationId body field is required." });
     }
+
+    if (correlationId.Contains('\0'))
+        return Results.BadRequest(new { error = "Correlation ID cannot contain a null character." });
 
     if (correlationId.Length > 128)
         return Results.BadRequest(new { error = "Correlation ID must not exceed 128 characters." });
@@ -171,19 +175,18 @@ app.MapPost("/api/v1/workflows", async (
 
     try
     {
-        using var payloadDocument = JsonDocument.Parse(request.PayloadJson);
+        using var payloadDocument = JsonDocument.Parse(request.PayloadJson, new JsonDocumentOptions { AllowDuplicateProperties = false });
         if (ContainsNullCharacter(payloadDocument.RootElement))
             return Results.BadRequest(new { error = "payloadJson must not contain null characters." });
     }
     catch (JsonException)
     {
-        return Results.BadRequest(new { error = "payloadJson must contain valid JSON." });
+        return Results.BadRequest(new { error = "payloadJson must contain valid JSON with unique property names." });
     }
 
     try
     {
-        var workflow = await orchestrator.StartWorkflowAsync(correlationId, request.PayloadJson);
-        BlackboxObservability.WorkflowsCreatedCounter.Add(1);
+        var workflow = await orchestrator.StartWorkflowAsync(correlationId, request.PayloadJson, ct);
         return Results.Ok(new
         {
             id = workflow.Id,
@@ -199,6 +202,10 @@ app.MapPost("/api/v1/workflows", async (
         return Results.Conflict(new { error = ex.Message });
     }
 });
+
+app.MapGet("/api/v1/workflows/{id:guid}/trace", WorkflowTrace.ReadAsync)
+    .RequireAuthorization()
+    .WithSummary("Inspect order state, Outbox delivery and Inbox receipts without exposing payloads.");
 
 // 2. Get Workflow by ID
 app.MapGet("/api/v1/workflows/{id:guid}", async (
@@ -225,12 +232,13 @@ app.MapGet("/api/v1/workflows/{id:guid}", async (
 app.MapPost("/api/v1/workflows/{id:guid}/reserve", async (
     Guid id,
     [FromBody] ReserveResourceRequest request,
-    [FromServices] IWorkflowOrchestrator orchestrator) =>
+    [FromServices] IWorkflowOrchestrator orchestrator,
+    CancellationToken ct) =>
 {
     var sw = System.Diagnostics.Stopwatch.StartNew();
     try
     {
-        var reservation = await orchestrator.ReserveResourceAsync(id, request.ResourceId, request.Quantity);
+        var reservation = await orchestrator.ReserveResourceAsync(id, request.ResourceId, request.Quantity, ct);
         sw.Stop();
         BlackboxObservability.ReservationDurationMs.Record(sw.Elapsed.TotalMilliseconds);
 
@@ -242,6 +250,10 @@ app.MapPost("/api/v1/workflows/{id:guid}/reserve", async (
             quantity = reservation.Quantity,
             status = reservation.Status.ToString()
         });
+    }
+    catch (WorkflowNotFoundException ex)
+    {
+        return Results.NotFound(new { error = ex.Message });
     }
     catch (WorkflowInvariantException ex)
     {
@@ -257,11 +269,12 @@ app.MapPost("/api/v1/workflows/{id:guid}/reserve", async (
 // 4. Complete Workflow
 app.MapPost("/api/v1/workflows/{id:guid}/complete", async (
     Guid id,
-    [FromServices] IWorkflowOrchestrator orchestrator) =>
+    [FromServices] IWorkflowOrchestrator orchestrator,
+    CancellationToken ct) =>
 {
     try
     {
-        var workflow = await orchestrator.CompleteWorkflowAsync(id);
+        var workflow = await orchestrator.CompleteWorkflowAsync(id, ct);
         BlackboxObservability.WorkflowsCompletedCounter.Add(1);
 
         return Results.Ok(new
@@ -271,6 +284,10 @@ app.MapPost("/api/v1/workflows/{id:guid}/complete", async (
             version = workflow.Version,
             updatedAt = workflow.UpdatedAt
         });
+    }
+    catch (WorkflowNotFoundException ex)
+    {
+        return Results.NotFound(new { error = ex.Message });
     }
     catch (WorkflowInvariantException ex)
     {
@@ -283,11 +300,12 @@ app.MapPost("/api/v1/workflows/{id:guid}/complete", async (
 app.MapPost("/api/v1/workflows/{id:guid}/fail", async (
     Guid id,
     [FromBody] FailWorkflowRequest request,
-    [FromServices] IWorkflowOrchestrator orchestrator) =>
+    [FromServices] IWorkflowOrchestrator orchestrator,
+    CancellationToken ct) =>
 {
     try
     {
-        var workflow = await orchestrator.FailWorkflowAsync(id, request.Reason);
+        var workflow = await orchestrator.FailWorkflowAsync(id, request.Reason, ct);
         BlackboxObservability.WorkflowsFailedCounter.Add(1);
 
         return Results.Ok(new
@@ -297,6 +315,10 @@ app.MapPost("/api/v1/workflows/{id:guid}/fail", async (
             version = workflow.Version,
             updatedAt = workflow.UpdatedAt
         });
+    }
+    catch (WorkflowNotFoundException ex)
+    {
+        return Results.NotFound(new { error = ex.Message });
     }
     catch (WorkflowInvariantException ex)
     {
@@ -472,13 +494,20 @@ app.MapPost("/api/v1/workflows/saga", async (
         });
     }
 
-    await orchestrator.FailWorkflowAsync(workflow.Id, $"Saga Compensated: {result.Error}");
+    // Only the saga that actually reserved the stock can compensate it.
+    // A competing request must never fail the winning request's workflow.
+    if (result.ExecutedSteps.Count == 0)
+        return Results.Conflict(new { workflowId = workflow.Id, status = "RESERVATION_REJECTED" });
+
+    if (result.Status != Blackbox.Core.Saga.SagaExecutionStatus.Compensated)
+        return Results.Problem(statusCode: StatusCodes.Status500InternalServerError,
+            title: "Incomplete compensation", detail: $"Review workflow {workflow.Id} before retrying.");
     return Results.UnprocessableEntity(new
     {
         workflowId = workflow.Id,
         status = "COMPENSATED",
         failedStep = result.FailedStep,
-        error = result.Error,
+        error = "Fulfillment failed. Completed steps were compensated.",
         compensatedSteps = result.CompensatedSteps
     });
 });

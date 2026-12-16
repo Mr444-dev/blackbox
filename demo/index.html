@@ -3,10 +3,12 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Blackbox | Michael Rusinek</title>
+    <title>Blackbox | Delivery inspector</title>
+    <link rel="icon" href="data:,">
     <meta name="description" content="Order processing · .NET 10 / PostgreSQL / Kafka" />
     <link rel="stylesheet" href="style.css" />
     <script defer src="viewer.js"></script>
+    <script defer src="trace.js"></script>
   </head>
   <body>
     <header>
@@ -25,20 +27,19 @@
     <main>
       <div class="row even">
         <div>
-          <div class="eyebrow">Delivery simulator &nbsp; / &nbsp; order 10482</div>
-          <h1>What happens on redelivery?</h1>
+          <div class="eyebrow">Delivery inspector &nbsp; / &nbsp; Synthetic replay</div>
+          <h1>One order. How many writes?</h1>
         </div>
         <button id="restart">↺ &nbsp; Reset trace</button>
       </div>
       <p>
-        Replay an event at another Kafka offset and see which writes survive. This example runs
-        locally with synthetic events.
+        Two Kafka records carry the same event. Change the key to see what the database keeps.
       </p>
       <div class="split">
         <section class="panel">
           <div class="row even">
-            <h2>Event flow</h2>
-            <code>WorkflowCreated.v1</code>
+            <h2>Order 10482</h2>
+            <code>blackbox-inbox-v2</code>
           </div>
           <div class="flow">
             <div><small>01 &nbsp; API</small><b>Outbox</b><span id="events"></span></div>
@@ -49,17 +50,16 @@
           </div>
           <div class="row even">
             <h2>Delivery log</h2>
-            <small>Latest first</small>
+            <button id="export">Export CSV ↓</button>
           </div>
-          <div id="log" role="list"></div>
+          <div id="log" tabindex="0" role="list" aria-label="Delivery attempts, newest first"></div>
+          <p class="mini" id="summary"></p>
         </section>
         <aside class="panel">
           <small>Projection updates</small>
           <div class="row">
             <strong class="big" id="effects"></strong><span class="pill" id="badge"></span>
           </div>
-          <div class="rule"></div>
-          <small>Consumer</small><code>workflow-summary</code>
           <div class="spaced">
             <small>Deduplication key</small
             ><select id="mode" aria-label="Deduplication key">
@@ -69,16 +69,26 @@
           </div>
           <p id="explain" aria-live="polite"></p>
           <div class="actions">
-            <button id="replay" class="primary">↻ &nbsp; Replay same event</button
-            ><button id="fail">Roll back a new event</button
-            ><button id="retry" disabled>Retry rolled back event</button>
+            <button id="replay" class="primary">Republish first event</button>
+            <button id="conflict">Change payload, reuse ID</button>
+            <button id="fail">Roll back a new event</button>
+            <button id="retry" hidden>Retry at the same offset</button>
           </div>
         </aside>
       </div>
       <p class="spaced mini">
-        Every delivery uses the same topic and partition. Change the key to recompute the trace. The
-        unique constraint protects one consumer’s read model. Kafka can still deliver duplicates.
+        One topic, partition and consumer. Switching keys replays the whole trace. The offset rule
+        is a comparison. Blackbox uses EventId for domain events.
       </p>
+      <section class="panel inspector">
+        <div class="row even"><h2>Inspect your database snapshot</h2><span class="eyebrow">Local file only</span></div>
+        <p>Save the response from <code>GET /api/v1/workflows/{id}/trace</code> as JSON. This view
+          reads the file on your device. It never requests an API key.</p>
+        <label for="file">Workflow snapshot · up to 256 KiB</label>
+        <input id="file" type="file" accept=".json,application/json">
+        <p id="notice" role="status"></p>
+        <div id="snapshot"></div>
+      </section>
     </main>
   </body>
 </html>

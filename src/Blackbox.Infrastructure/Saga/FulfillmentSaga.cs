@@ -3,7 +3,6 @@ using Blackbox.Core.Saga;
 using Blackbox.Infrastructure.External;
 using Blackbox.Infrastructure.Persistence;
 using Blackbox.Infrastructure.Services;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
 namespace Blackbox.Infrastructure.Saga;
@@ -27,7 +26,6 @@ public class FulfillmentSagaContext
 public class ReserveInventorySagaStep : ISagaStep<FulfillmentSagaContext>
 {
     private readonly IWorkflowOrchestrator _orchestrator;
-    private readonly BlackboxDbContext _dbContext;
     private readonly ILogger<ReserveInventorySagaStep> _logger;
 
     public string StepName => "ReserveInventory";
@@ -38,7 +36,7 @@ public class ReserveInventorySagaStep : ISagaStep<FulfillmentSagaContext>
         ILogger<ReserveInventorySagaStep> logger)
     {
         _orchestrator = orchestrator;
-        _dbContext = dbContext;
+        ArgumentNullException.ThrowIfNull(dbContext);
         _logger = logger;
     }
 
@@ -60,19 +58,13 @@ public class ReserveInventorySagaStep : ISagaStep<FulfillmentSagaContext>
     {
         _logger.LogWarning("Saga Compensation [ReserveInventory]: Releasing reservation for workflow {WorkflowId}", context.WorkflowId);
 
-        if (context.Reservation != null)
-        {
-            var resource = await _dbContext.Resources.FirstOrDefaultAsync(r => r.Id == context.ResourceId, cancellationToken);
-            var reservation = await _dbContext.ResourceReservations.FirstOrDefaultAsync(rr => rr.Id == context.Reservation.Id, cancellationToken);
+        // A separate inventory write could race completion or leave a
+        // Reserved workflow with no stock. Settle both in one transaction.
+        if (context.Reservation is null)
+            throw new InvalidOperationException("The saga has no inventory reservation to release.");
 
-            if (resource != null && reservation != null)
-            {
-                resource.ReleaseReservation(reservation);
-                await _dbContext.SaveChangesAsync(cancellationToken);
-                _logger.LogInformation("Saga Compensation [ReserveInventory]: Successfully restored {Qty} units of {Resource}.",
-                    reservation.Quantity, resource.Id);
-            }
-        }
+        await _orchestrator.FailWorkflowAsync(
+            context.WorkflowId, "Fulfillment failed after reservation.", cancellationToken);
     }
 }
 

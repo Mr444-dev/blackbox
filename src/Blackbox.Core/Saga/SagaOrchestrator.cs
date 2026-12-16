@@ -49,6 +49,11 @@ public class SagaOrchestrator<TContext>
         var executedStepNames = new List<string>();
         var compensatedStepNames = new List<string>();
 
+        SagaExecutionStatus RollbackStatus() =>
+            executedStepNames.Count > 0 && compensatedStepNames.Count == executedStepNames.Count
+                ? SagaExecutionStatus.Compensated
+                : SagaExecutionStatus.Failed;
+
         foreach (var step in _steps)
         {
             _logger?.LogInformation("[Saga Step] Executing: {StepName}", step.StepName);
@@ -62,7 +67,7 @@ public class SagaOrchestrator<TContext>
                     await RollbackAsync(context, executedSteps, compensatedStepNames, cancellationToken);
                     return new SagaResult(
                         Success: false,
-                        Status: SagaExecutionStatus.Compensated,
+                        Status: RollbackStatus(),
                         FailedStep: step.StepName,
                         Error: $"Step '{step.StepName}' failed execution.",
                         ExecutedSteps: executedStepNames,
@@ -79,7 +84,7 @@ public class SagaOrchestrator<TContext>
                 await RollbackAsync(context, executedSteps, compensatedStepNames, cancellationToken);
                 return new SagaResult(
                     Success: false,
-                    Status: SagaExecutionStatus.Compensated,
+                    Status: RollbackStatus(),
                     FailedStep: step.StepName,
                     Error: ex.Message,
                     ExecutedSteps: executedStepNames,
