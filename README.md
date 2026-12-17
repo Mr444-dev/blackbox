@@ -36,9 +36,13 @@ flowchart LR
 
 A worker atomically claims one Outbox row using `FOR UPDATE SKIP LOCKED`, then commits the claim before contacting Kafka. An expiring lease fences a delayed worker from acknowledging a row reclaimed after a timeout. Broker failures use persisted exponential backoff and eventually create a dead letter record. Delivery remains at least once. If Kafka accepted a record just before the worker lost its acknowledgement, a retry can publish it again. The consumer's `(consumer_name, message_id)` unique index protects its database projection. It does not make an external carrier call exactly once.
 
+## How can 60 publications have 61 receipts?
+
+In a [Compose run after the lease change](docs/measurements/50003990020/), the consumer had already recorded 61 matching events when PostgreSQL showed 60 Outbox rows marked `Published`. The two commits run independently once Kafka accepts the event. Ten seconds later, both counts reached 85. I keep both counters because subtracting receipts from the published count would have reported a backlog of **−1**.
+
 ## Inspect the evidence
 
-[Blackbox CI on revision b46c8f7](https://github.com/Mr444-dev/blackbox/actions/runs/49798609650) recorded 71 unit tests, 14 PostgreSQL integration tests and 32 Playwright API scenarios passing. The workflow also checked Kafka delivery. These figures describe that revision. See [current CI](https://github.com/Mr444-dev/blackbox/actions/workflows/ci.yml) and the [verification history](ENGINEERING_STATUS.md) for scope.
+[Blackbox CI on revision db1a9b9](https://github.com/Mr444-dev/blackbox/actions/runs/50003990020) recorded 71 unit tests, 14 PostgreSQL integration tests and 32 Playwright API scenarios passing. The workflow also checked Kafka delivery. These figures describe that revision. See [current CI](https://github.com/Mr444-dev/blackbox/actions/workflows/ci.yml) and the [verification history](ENGINEERING_STATUS.md) for scope.
 
 **Why I measure twice.** During [one passing CI run](https://github.com/Mr444-dev/blackbox/actions/runs/49801283251), the database had 85 outgoing events, 25 matching receipts and 60 publications still pending. Checking only that the consumer had written something hid most of the queue. The Compose job now captures the same tables again after a ten second pause. Download the two CSV files from the `delivery-cohorts` artifact or reproduce them with the [SQL query](scripts/delivery-cohorts.sql). All traffic in this exercise is synthetic.
 

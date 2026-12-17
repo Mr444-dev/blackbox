@@ -2,6 +2,8 @@
 
 ## Evidence by revision
 
+On 17 December 2026, [db1a9b9](https://github.com/Mr444-dev/blackbox/actions/runs/50003990020) passed 71 unit, 14 PostgreSQL integration and 32 Playwright API cases. The Compose job verified Kafka delivery. Its [two snapshots](docs/measurements/50003990020/) show why publisher and consumer progress must be counted separately. This run exercised ordinary delivery. Lease expiry with two competing workers still needs a controlled fault injection run.
+
 The [December CI run on 080b146](https://github.com/Mr444-dev/blackbox/actions/runs/49528044106) completed both jobs successfully. Its logs report 71 unit, 14 PostgreSQL and 32 Playwright API cases passing. The final job also checked a live Kafka delivery. Earlier runner failures below describe historical revisions.
 
 The [current workflow](https://github.com/Mr444-dev/blackbox/actions/workflows/ci.yml) reports each revision separately. A controlled process interruption between SQL commit and Kafka offset commit remains an open scenario.
