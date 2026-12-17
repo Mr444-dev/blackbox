@@ -1,0 +1,7 @@
+created_day_utc,event_type,snapshot_utc,outbox_rows,pending,processing,failed,published,rows_with_failures,matched_receipts,mismatched_receipts,missing_receipts,reversed_clocks,timed_receipts,median_receipt_ms,p95_receipt_ms
+2026-12-17,ResourceReserved.v1,2026-12-17 07:51:31.726322,8,3,0,0,5,0,5,0,3,0,5,617.586,936.4335999999998
+2026-12-17,WorkflowCompleted.v1,2026-12-17 07:51:31.726322,3,2,0,0,1,0,1,0,2,0,1,608.824,608.824
+2026-12-17,WorkflowCreated.v1,2026-12-17 07:51:31.726322,63,14,1,0,48,0,49,0,14,0,49,696.349,1026.8732
+2026-12-17,WorkflowFailed.v1,2026-12-17 07:51:31.726322,1,0,0,0,1,0,1,0,0,0,1,621.033,621.033
+2026-12-17,WorkflowProcessingStarted.v1,2026-12-17 07:51:31.726322,2,2,0,0,0,0,0,0,2,0,0,,
+2026-12-17,WorkflowValidated.v1,2026-12-17 07:51:31.726322,8,3,0,0,5,0,5,0,3,0,5,607.976,925.7601999999999
