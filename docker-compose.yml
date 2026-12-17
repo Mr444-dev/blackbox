@@ -53,6 +53,8 @@ services:
         condition: service_healthy
 
   api:
+    image: blackbox-api:${BLACKBOX_IMAGE_TAG:-local}
+    stop_grace_period: 45s
     build:
       context: .
       dockerfile: src/Blackbox.Api/Dockerfile
@@ -77,6 +79,8 @@ services:
       start_period: 10s
 
   worker:
+    image: blackbox-worker:${BLACKBOX_IMAGE_TAG:-local}
+    stop_grace_period: 45s
     build:
       context: .
       dockerfile: src/Blackbox.Worker/Dockerfile

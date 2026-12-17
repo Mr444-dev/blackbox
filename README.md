@@ -2,7 +2,7 @@
 
 **What happens if Kafka delivers an order twice?** The first delivery updates a PostgreSQL read model. An identical copy at another offset leaves it unchanged. If the second copy carries a different amount under the same event ID, the consumer quarantines the conflict.
 
-[Interactive replay](https://portfolio.michaelrusinek.workers.dev/demos/blackbox/) · [Run locally](#run-locally) · [Inspect a workflow](docs/delivery-inspector.md) · [Recorded API demo](#recorded-demo) · [Case study](https://portfolio.michaelrusinek.workers.dev/work/blackbox/)
+[Interactive replay](https://portfolio.michaelrusinek.workers.dev/demos/blackbox/) · [Hugging Face demo](https://huggingface.co/spaces/Mr444dev/blackbox-delivery-inspector) · [Kaggle notebook](https://www.kaggle.com/code/michaelrusinek/blackbox-why-kafka-receipts-went-from-34-to-85) · [Run locally](#run-locally) · [Inspect a workflow](docs/delivery-inspector.md) · [Recorded API demo](#recorded-demo) · [Case study](https://portfolio.michaelrusinek.workers.dev/work/blackbox/)
 
 ![One order with two Kafka records, one Inbox receipt and one projection update](docs/interactive-preview.jpg)
 
@@ -31,10 +31,10 @@ flowchart LR
 | --- | --- | --- |
 | Unique correlation key and JSON comparison | A client retries creation after losing the response. A changed order returns 409. | [Orchestrator](src/Blackbox.Infrastructure/Services/WorkflowOrchestrator.cs) |
 | Lock the workflow before inventory | Two requests try to reserve different SKUs for one order. Completion consumes stock. Failure releases it. | [Inventory repository](src/Blackbox.Infrastructure/Persistence/ResourceRepository.cs) |
-| Commit the event with the state change | The broker is unavailable at request time. The dispatcher defers failed rows for the poll and quarantines after five failures. | [Outbox](src/Blackbox.Infrastructure/Services/OutboxProcessor.cs) |
+| Commit the event with the state change | The broker is unavailable at request time. The dispatcher retries after 2, 4, 8 and 16 seconds and quarantines after the fifth broker error. | [Outbox](src/Blackbox.Infrastructure/Services/OutboxProcessor.cs) |
 | Commit the receipt and projection before the Kafka offset | The process stops after the database commit. A retry finds the stored receipt by consumer and event ID. | [Inbox](src/Blackbox.Infrastructure/Services/InboxMessageProcessor.cs) |
 
-A worker holds the Outbox row lock during publication. The producer has a 15 second message timeout. A crash after acknowledgement can still cause republication. The guarantee covers one database projection per accepted event ID and consumer. It does not cover external carrier calls.
+A worker atomically claims one Outbox row using `FOR UPDATE SKIP LOCKED`, then commits the claim before contacting Kafka. An expiring lease fences a delayed worker from acknowledging a row reclaimed after a timeout. Broker failures use persisted exponential backoff and eventually create a dead letter record. Delivery remains at least once. If Kafka accepted a record just before the worker lost its acknowledgement, a retry can publish it again. The consumer's `(consumer_name, message_id)` unique index protects its database projection. It does not make an external carrier call exactly once.
 
 ## Inspect the evidence
 
@@ -60,6 +60,10 @@ I kept the stack running after the API scenarios finished. In [run 49801958877](
 The early p95 left out 41 creation events. When those events became visible the p95 rose by about 203 ms. The sample changed, so that increase alone cannot establish a slowdown. The follow up only bounds when the backlog cleared. Both observations come from one synthetic workload.
 
 [Read the executed notebook](docs/measurements/49801958877/Blackbox_Kafka_Receipts.ipynb) · [Download the Tableau data](docs/measurements/49801958877/Blackbox_Tableau.csv) · [Understand the SQL](docs/delivery-inspector.md#export-actual-database-cohorts-for-tableau)
+
+## Operations
+
+Start the [Docker Compose stack](#run-locally) to run the API, worker, Kafka and PostgreSQL. [The Kubernetes guide](deploy/k8s/) covers the split between the two deployments, service accounts, secret references, readiness and recovery. Cluster rollout is a separate exercise. Only Development seeds the demo inventory.
 
 ## Requirements
 
@@ -294,14 +298,14 @@ Development includes educational cryptography and in-memory experiments. The sig
 - EF Core migrations create and evolve the schema. The initial baseline matches the schema produced by the former `EnsureCreated` bootstrap; an existing database must pass the explicit adoption script before startup. Back up persistent data before schema changes. This remains a portfolio prototype, not a production deployment plan.
 - The Inbox durably deduplicates receipts and updates a workflow-event read model in the same PostgreSQL transaction. The projection is not canonical workflow state. Local Compose verified delivery, a new-offset duplicate, a content conflict, and malformed JSON, but did not inject a worker crash between database commit and offset commit.
 - Inbox poison/conflict messages are persisted in the DLQ with their Kafka transport ID. There is no operator-controlled Inbox quarantine replay API yet; the existing replay route only supports carrier simulator records.
-- The dispatcher defers a retryable failure until a subsequent worker poll and has a fixed five-attempt ceiling; exponential backoff and operator-controlled replay need further work.
+- Failed broker calls persist the next eligible time. A five failure limit sends a row to quarantine. Permanent broker errors currently follow the same schedule.
 - API key authentication is a simple portfolio example. Production deployment needs managed secrets, key rotation, scoped identities/authorization policies, rate limits, and TLS.
 - CRDT and audit ledger modules are in-memory demonstrations; multiple API replicas do not share their state.
 - The default Compose stack is local development, not a hardened production deployment.
 
 ## Roadmap
 
-See [`docs/PROJECT_PLAN.md`](docs/PROJECT_PLAN.md). Next reliability milestones are failure injection around the Kafka offset commit, Outbox retry backoff, and an operator-safe Kafka DLQ replay path.
+See [`docs/PROJECT_PLAN.md`](docs/PROJECT_PLAN.md). Next reliability milestones are failure injection around the Kafka offset commit, outage recovery under concurrent dispatch, and an operator-safe Kafka DLQ replay path.
 
 ## Copyright and reuse
 

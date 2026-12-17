@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using Microsoft.EntityFrameworkCore.Migrations;
 
 #nullable disable
@@ -29,10 +29,11 @@ namespace Blackbox.Infrastructure.Persistence.Migrations
                 columns: new[] { "created_at", "id" },
                 filter: "status IN ('Pending', 'Processing')");
 
-            migrationBuilder.CreateIndex(
-                name: "ix_outbox_trace",
-                table: "outbox_messages",
-                columns: new[] { "message_key", "created_at" });
+            // The Kafka key for inventory events is the SKU. Index the common JSON envelope.
+            migrationBuilder.Sql("""
+                CREATE INDEX ix_outbox_trace
+                ON outbox_messages ((payload ->> 'WorkflowId'), created_at, id);
+                """);
         }
 
         /// <inheritdoc />

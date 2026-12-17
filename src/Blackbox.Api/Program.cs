@@ -117,7 +117,7 @@ using (var scope = app.Services.CreateScope())
 {
     var dbContext = scope.ServiceProvider.GetRequiredService<BlackboxDbContext>();
     await dbContext.Database.MigrateAsync();
-    if (!await dbContext.Resources.AnyAsync())
+    if (app.Environment.IsDevelopment() && !await dbContext.Resources.AnyAsync())
     {
         await dbContext.Resources.AddRangeAsync(
             new Blackbox.Core.Domain.Resource("SKU-LAPTOP-001", "High-End Laptop", 1),
@@ -711,10 +711,11 @@ app.MapPost("/api/v1/guarantee/verify/{id:guid}", async (
     if (workflow == null)
         return Results.NotFound(new { error = $"Workflow {id} not found." });
 
-    var outboxMessages = await dbContext.OutboxMessages
-        .Where(o => o.Payload.Contains(workflow.CorrelationId))
-        .Select(o => o.Id.ToString())
-        .ToListAsync();
+    var outboxMessages = await dbContext.Database.SqlQuery<string>($"""
+        SELECT id::text AS "Value" FROM outbox_messages
+        WHERE payload ->> 'WorkflowId' = {id.ToString()}
+        ORDER BY created_at, id
+        """).ToListAsync();
 
     var context = new Blackbox.Core.Verification.WorkflowScenarioContext
     {

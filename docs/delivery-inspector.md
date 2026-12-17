@@ -29,7 +29,7 @@ Open the file below the simulator. The API reads one PostgreSQL statement snapsh
 * **Published with no receipt.** Check the consumer group and quarantine records. Missing data at one instant cannot establish message loss.
 * **Payload differs.** Investigate the original event and the stored receipt. Reusing an ID for a corrected event conflicts with the original content.
 
-Resource records use the SKU as their Kafka key. The query follows `payload.WorkflowId` so it includes both resource and workflow topics. This diagnostic can scan the Outbox. Inspect the query plan before using it as a polling endpoint on a large database.
+Resource records use the SKU as their Kafka key. The query follows `payload.WorkflowId` so it includes both resource and workflow topics. The lease migration adds an expression index on this field, creation time and row ID. Inspect the query plan before using it as a polling endpoint on a large database.
 
 The trace also reports units reserved, consumed and released for this workflow. The SQL aggregates reservations before joining event rows, so multiple events cannot multiply a stock count. The inspector flags open reservations on terminal workflows for manual reconciliation. It never writes to the database or repairs historical allocations.
 

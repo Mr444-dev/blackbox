@@ -11,7 +11,7 @@ spec:
   rules:
     - to:
         - operation:
-            paths: ["/health", "/healthz", "/metrics"]
+            paths: ["/health", "/health/ready", "/healthz", "/metrics"]
             methods: ["GET"]
 ---
 apiVersion: security.istio.io/v1beta1

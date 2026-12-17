@@ -67,7 +67,7 @@ public class OutboxProcessor : IOutboxProcessor
         return published;
     }
 
-    private sealed record Dispatch(Guid Id, string Topic, string MessageKey, string Payload);
+    private sealed record Dispatch(Guid Id, string Topic, string MessageKey, string Payload, string? WorkflowId);
 
     private Task<Dispatch?> ClaimAsync(Guid lease, List<Guid> deferred, CancellationToken ct)
     {
@@ -86,7 +86,8 @@ public class OutboxProcessor : IOutboxProcessor
                 available_at = statement_timestamp() + interval '60 seconds'
             FROM candidate
             WHERE o.id = candidate.id
-            RETURNING o.id AS "Id", o.topic AS "Topic", o.message_key AS "MessageKey", o.payload::text AS "Payload"
+            RETURNING o.id AS "Id", o.topic AS "Topic", o.message_key AS "MessageKey", o.payload::text AS "Payload",
+                      o.payload ->> 'WorkflowId' AS "WorkflowId"
             """;
         return _dbContext.Database.GetDbConnection().QuerySingleOrDefaultAsync<Dispatch>(
             new CommandDefinition(sql, new { lease, excluded = deferred.ToArray() }, cancellationToken: ct));
@@ -98,12 +99,13 @@ public class OutboxProcessor : IOutboxProcessor
         var rows = await _dbContext.OutboxMessages.FromSqlInterpolated($"""
             SELECT * FROM outbox_messages
             WHERE id = {claim.Id} AND lease_id = {lease} AND status = 'Processing'
+              AND available_at > statement_timestamp()
             FOR UPDATE
             """).AsNoTracking().ToListAsync(ct);
         var message = rows.SingleOrDefault();
         if (message is null)
         {
-            _logger.LogWarning("A newer lease superseded dispatch {MessageId}. Ignoring late completion.", claim.Id);
+            _logger.LogWarning("The lease for dispatch {MessageId} expired or changed. Ignoring late completion.", claim.Id);
             return false;
         }
 
@@ -131,7 +133,7 @@ public class OutboxProcessor : IOutboxProcessor
             if (message.Status == OutboxStatus.Failed)
             {
                 _dbContext.DeadLetterMessages.Add(DeadLetterMessage.Create(
-                    Guid.TryParse(message.MessageKey, out var workflowId) ? workflowId : null,
+                    Guid.TryParse(claim.WorkflowId, out var workflowId) ? workflowId : null,
                     "OutboxProcessor", message.Payload,
                     $"Outbox dispatch exceeded retry threshold: {failure.Message}", failure.StackTrace));
             }

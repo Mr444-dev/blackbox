@@ -88,8 +88,6 @@ public class BlackboxDbContext : DbContext
             entity.HasIndex(o => new { o.CreatedAt, o.Id })
                 .HasDatabaseName("ix_outbox_dispatch")
                 .HasFilter("status IN ('Pending', 'Processing')");
-            entity.HasIndex(o => new { o.MessageKey, o.CreatedAt })
-                .HasDatabaseName("ix_outbox_trace");
         });
 
         // Inbox Messages

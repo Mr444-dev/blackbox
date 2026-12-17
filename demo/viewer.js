@@ -31,10 +31,12 @@ function render() {
     const row = document.createElement('div');
     row.className = 'entry';
     row.setAttribute('role', 'listitem');
+    const attempt = document.createElement('span');
+    attempt.textContent = String(index + 1).padStart(2, '0');
     const id = document.createElement('code');
     id.textContent = 'evt-' + String(event).padStart(3, '0') + (revision === 2 ? ' *' : '');
     const record = document.createElement('span');
-    record.textContent = 'Offset ' + offset;
+    record.textContent = offset;
     const result = document.createElement('b');
     result.className = rollback || conflict ? 'warn' : duplicate ? 'good' : repeated ? 'bad' : '';
     result.textContent = rollback
@@ -47,7 +49,7 @@ function render() {
           ? 'Applied again'
           : 'Applied';
     csv.push(['synthetic', $('mode').value, index + 1, event, offset, revision, result.textContent, receipts.size].join(','));
-    row.append(id, record, result);
+    row.append(attempt, id, record, result);
     log.prepend(row);
   });
   $('log').replaceChildren(log);
@@ -59,7 +61,8 @@ function render() {
     + (deliveries.some(d => d.revision === 2) ? ' · * changed payload' : '');
   $('writes').textContent = receipts.size + (receipts.size === 1 ? ' receipt' : ' receipts');
   $('effects').textContent = receipts.size;
-  $('badge').textContent = receipts.size > events.size ? 'Duplicate writes' : 'Once per event';
+  $('badge').textContent = receipts.size > events.size ? 'Duplicate writes'
+    : pending ? 'Awaiting retry' : 'Once per event';
   $('badge').classList.toggle('bad', receipts.size > events.size);
   const full = deliveries.length >= limit;
   const explanation = $('explain');
@@ -75,6 +78,20 @@ function render() {
   $('replay').disabled = $('conflict').disabled = full || !!pending;
   $('fail').disabled = deliveries.length >= limit - 1;
 }
+// The selected section also follows manual scrolling.
+const sections = Array.from(document.querySelectorAll('main > section'));
+const navigation = document.querySelectorAll('.navgroup a[href^="#"]');
+function updateNavigation() {
+  const end = window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 2;
+  const section = end ? sections.at(-1) : sections.filter(s => s.getBoundingClientRect().top <= 130).at(-1) || sections[0];
+  for (const link of navigation) {
+    if (link.hash === '#' + section.id) link.setAttribute('aria-current', 'location');
+    else link.removeAttribute('aria-current');
+  }
+}
+window.addEventListener('scroll', updateNavigation, { passive: true });
+window.addEventListener('resize', updateNavigation);
+updateNavigation();
 $('mode').onchange = render;
 $('restart').onclick = reset;
 $('replay').onclick = () => {
