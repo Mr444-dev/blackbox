@@ -29,7 +29,7 @@ Current gaps are tracked in [Engineering Status](../ENGINEERING_STATUS.md). The 
 ### 2. Persistence and messaging correctness
 
 - EF Core migrations initialize new databases. Existing `EnsureCreated` databases require the checked baseline-adoption script before the first migrated startup.
-- Add durable Outbox scheduling with bounded exponential backoff and clear poison-message handling.
+- Measure recovery after broker outages with overlapping workers and expired leases.
 - Fault-inject a worker restart after the database transaction commits but before the Kafka offset commits.
 - Add operator-controlled Kafka DLQ replay after an atomic claim and explicit authorization are in place.
 - Test duplicate delivery, broker restart, worker concurrency, and process interruption through the live Compose stack.

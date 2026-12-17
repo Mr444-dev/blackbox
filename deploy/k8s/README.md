@@ -1,39 +1,52 @@
-# Kubernetes deployment example
+# Run the two Blackbox services on Kubernetes
 
-This directory contains deployment examples, not a verified, self-contained Kubernetes release. The manifests expect PostgreSQL and Kafka endpoints, application images, service accounts, and an Istio installation to be provided by the target environment. No live cluster validation is claimed.
+The [Compose environment](../../README.md#run-locally) is the shortest path to a working example. This Kustomize base deploys the application tier into the **blackbox** namespace. It expects existing PostgreSQL and Kafka services. Use a disposable namespace in a development cluster for the first rollout. The CPU autoscaler needs a metrics provider.
 
-## Runtime secrets
+```mermaid
+flowchart LR
+  Client --> Service --> API
+  API -->|Order, inventory and Outbox| DB[(PostgreSQL)]
+  DB -->|Short lease| Worker
+  Worker -->|Publish| Kafka
+  Kafka -->|Deliver| Worker
+  Worker -->|Inbox and projection| DB
+  Worker -->|Fence acknowledgement by lease ID| DB
+```
 
-The API and worker read their PostgreSQL connection string from a Kubernetes Secret named `blackbox-runtime`. The API also requires an API key of at least 32 UTF-8 bytes from that Secret. The checked-in manifests contain only `secretKeyRef` references; create the Secret through your cluster's approved secret manager or inject it from files kept outside this repository.
+## Prepare a release
 
-The Secret must provide these keys:
+1. Build both Dockerfiles from the repository root. Tag both with the same revision. Push to a registry the cluster can read, or load the images into the nodes of a local cluster. Set the two image references in a copy of the base to those exact tags or digests. The bundled tags are local examples.
+2. Provision the topics `blackbox.workflow.events` and `blackbox.resource.events`. Set `Kafka__BootstrapServers` in the ConfigMap. The current client expects a trusted network with a plaintext broker. A cluster requiring SASL or TLS needs additional producer and consumer configuration.
+3. Create the namespace first and provision the Secret `blackbox-runtime` there through the cluster secret manager. Both pods require the key `connection-string`. Only the API reads `api-key`, at least 32 UTF8 bytes. Keep values outside version control.
+4. Back up persistent data. API startup applies EF migrations. A previous EnsureCreated deployment requires [schema adoption](../../README.md#run-locally). Production starts without the Development sample inventory. Provision stock before demonstrating a reservation.
 
-| Key | Consumer | Contents |
-| --- | --- | --- |
-| `connection-string` | API and worker | PostgreSQL connection string for the target environment |
-| `api-key` | API | Random API key with at least 32 UTF-8 bytes |
+```sh
+# From the repository root
+docker build -f src/Blackbox.Api/Dockerfile -t blackbox-api:1.0.0 .
+docker build -f src/Blackbox.Worker/Dockerfile -t blackbox-worker:1.0.0 .
+kubectl kustomize deploy/k8s
+kubectl config current-context
+kubectl create namespace blackbox --dry-run=client -o yaml | kubectl apply -f -
+# Provision the Secret and dependencies before continuing
+kubectl apply --dry-run=server -k deploy/k8s
+kubectl diff -k deploy/k8s
+# Review the diff. Exit code 1 means differences were found.
+kubectl apply -k deploy/k8s
+kubectl -n blackbox rollout status deployment/blackbox-api --timeout=240s
+kubectl -n blackbox rollout status deployment/blackbox-worker --timeout=240s
+kubectl -n blackbox port-forward service/blackbox-api-service 8080:80
+```
 
-Do not commit a local secret file or a Secret YAML containing real values. Kubernetes Secret objects are base64-encoded by default; configure encryption at rest and restrict RBAC in the target cluster.
+The base includes both service accounts. Istio and Cilium policies are optional examples. Review mesh hosts, credentials and policy scope before enabling them. Pods have a read only root filesystem, a temporary volume and no service account token. Restart the workloads after changing configuration injected through environment variables.
 
-## Apply order and dependencies
+## Decide whether to proceed
 
-1. Provision PostgreSQL, Kafka, and the required topics. The base manifest does not create those dependencies.
-2. Create the namespace so your secret manager can inject the Secret before pods are scheduled:
+| Observation | Interpretation and next action |
+| --- | --- |
+| Startup fails | Review API logs for connectivity, missing Secret keys and migration failures. The startup probe allows up to three minutes. |
+| /health succeeds but /health/ready fails | The process is responding. Inspect PostgreSQL connectivity before directing requests to it. |
+| Worker rolls out | Process availability alone says little about delivery. Compare two [receipt snapshots](../../docs/delivery-inspector.md) for a known order. Inspect quarantines and leases before retrying. |
+| Kafka is unavailable | A broker failure schedules another attempt after 2, 4, 8 or 16 seconds. Five recorded failures quarantine that row. A cancellation can instead leave a 60 second lease. |
+| Rollback is necessary | Confirm the previous application supports the migrated schema. Reapply the previous image pair and ConfigMap. Reconcile outstanding leases and receipts before restoring traffic. A Deployment rollback cannot revert data. |
 
-   ```bash
-   kubectl create namespace blackbox --dry-run=client -o yaml | kubectl apply -f -
-   ```
-
-3. Create the `blackbox-runtime` Secret through the approved secret workflow.
-4. Build and publish the API and worker images, then update the image references in `blackbox-stack.yaml`.
-5. Apply the workload manifest after the Secret exists:
-
-   ```bash
-   kubectl apply -f blackbox-stack.yaml
-   ```
-
-4. If using the optional Istio overlay, install Istio, create the TLS credential referenced by `gateway.yaml`, review the hosts and policies, and apply the overlay. The example Gateway accepts HTTPS only; it does not expose port 80.
-
-The API readiness probe calls `/health/ready`, which includes the PostgreSQL check. The liveness probe uses `/health` so a temporary database outage does not restart otherwise healthy API processes.
-
-These manifests still require environment-specific review and cluster validation before use beyond a local demonstration.
+The manifests can be rendered offline. No live cluster result or recovery time is claimed.

@@ -18,7 +18,14 @@ var kafkaBootstrapServers = builder.Configuration["Kafka:BootstrapServers"];
 if (string.IsNullOrWhiteSpace(kafkaBootstrapServers))
     throw new InvalidOperationException("Kafka:BootstrapServers must be configured.");
 builder.Services.AddSingleton<IProducer<string, string>>(_ => new ProducerBuilder<string, string>(
-    new ProducerConfig { BootstrapServers = kafkaBootstrapServers }).Build());
+    new ProducerConfig
+    {
+        BootstrapServers = kafkaBootstrapServers,
+        EnableIdempotence = true,
+        Acks = Acks.All,
+        // Keep the delivery timeout well below the 60 second outbox lease.
+        MessageTimeoutMs = 15000
+    }).Build());
 builder.Services.AddSingleton<IEventPublisher, KafkaEventPublisher>();
 builder.Services.AddScoped<IOutboxProcessor, OutboxProcessor>();
 builder.Services.AddScoped<IInboxMessageProcessor, InboxMessageProcessor>();

@@ -27,6 +27,7 @@ public interface IInboxMessageProcessor
 
 public sealed class InboxMessageProcessor : IInboxMessageProcessor
 {
+    public const string ConsumerGroup = "blackbox-inbox-v2";
     private const int MaxConsumerNameLength = 64;
     private const int MaxMessageIdLength = 128;
     private const int MaxEventTypeLength = 64;
@@ -243,7 +244,12 @@ public sealed class InboxMessageProcessor : IInboxMessageProcessor
                 ({envelope.WorkflowId}, {envelope.CorrelationId}, 1, {envelope.EventId}, {envelope.EventType},
                  {envelope.OccurredAtUtc}, {DateTime.UtcNow})
             ON CONFLICT (workflow_id) DO UPDATE SET
-                correlation_id = COALESCE(EXCLUDED.correlation_id, workflow_event_projections.correlation_id),
+                correlation_id = CASE
+                    WHEN workflow_event_projections.correlation_id IS NULL
+                      OR (EXCLUDED.last_occurred_at_utc, EXCLUDED.last_event_id) >=
+                         (workflow_event_projections.last_occurred_at_utc, workflow_event_projections.last_event_id)
+                    THEN COALESCE(EXCLUDED.correlation_id, workflow_event_projections.correlation_id)
+                    ELSE workflow_event_projections.correlation_id END,
                 event_count = workflow_event_projections.event_count + 1,
                 last_event_id = CASE
                     WHEN (EXCLUDED.last_occurred_at_utc, EXCLUDED.last_event_id) >=
@@ -357,7 +363,7 @@ public sealed class InboxMessageProcessor : IInboxMessageProcessor
     private static bool ContainsNullCharacter(JsonElement element) => element.ValueKind switch
     {
         JsonValueKind.String => element.GetString()?.Contains('\0') == true,
-        JsonValueKind.Object => element.EnumerateObject().Any(property => ContainsNullCharacter(property.Value)),
+        JsonValueKind.Object => element.EnumerateObject().Any(property => property.Name.Contains('\0') || ContainsNullCharacter(property.Value)),
         JsonValueKind.Array => element.EnumerateArray().Any(ContainsNullCharacter),
         _ => false
     };

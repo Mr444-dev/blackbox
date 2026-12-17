@@ -20,6 +20,8 @@ public class OutboxMessage
     public string? Error { get; private set; }
     public DateTime CreatedAt { get; private set; }
     public DateTime? PublishedAt { get; private set; }
+    public Guid? LeaseId { get; private set; }
+    public DateTime? AvailableAt { get; private set; }
 
     private OutboxMessage()
     {
@@ -47,6 +49,8 @@ public class OutboxMessage
     public void MarkPublished()
     {
         Status = OutboxStatus.Published;
+        LeaseId = null;
+        AvailableAt = null;
         PublishedAt = DateTime.UtcNow;
         Error = null;
     }
@@ -56,10 +60,14 @@ public class OutboxMessage
         Status = OutboxStatus.Processing;
     }
 
-    public void MarkRetryableFailure(string error, int maxAttempts)
+    public void MarkRetryableFailure(string error, int maxAttempts, DateTime? databaseTime = null)
     {
         RetryCount++;
         Status = RetryCount >= maxAttempts ? OutboxStatus.Failed : OutboxStatus.Pending;
+        LeaseId = null;
+        AvailableAt = Status == OutboxStatus.Pending
+            ? (databaseTime ?? DateTime.UtcNow).AddSeconds(1 << Math.Min(RetryCount, 6))
+            : null;
         Error = error;
     }
 }

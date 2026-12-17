@@ -51,3 +51,7 @@ override.tf.json
 *_override.tf
 *_override.tf.json
 appsettings.*.local.json
+
+# Local operational exports
+workflow-trace*.json
+delivery-cohorts*.csv

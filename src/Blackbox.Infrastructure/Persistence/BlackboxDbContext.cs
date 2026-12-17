@@ -83,6 +83,11 @@ public class BlackboxDbContext : DbContext
             entity.Property(o => o.Error).HasColumnName("error");
             entity.Property(o => o.CreatedAt).HasColumnName("created_at").IsRequired();
             entity.Property(o => o.PublishedAt).HasColumnName("published_at");
+            entity.Property(o => o.LeaseId).HasColumnName("lease_id");
+            entity.Property(o => o.AvailableAt).HasColumnName("available_at");
+            entity.HasIndex(o => new { o.CreatedAt, o.Id })
+                .HasDatabaseName("ix_outbox_dispatch")
+                .HasFilter("status IN ('Pending', 'Processing')");
         });
 
         // Inbox Messages
