@@ -110,6 +110,16 @@ if (app.Environment.IsDevelopment())
 
 app.UseAuthentication();
 app.UseAuthorization();
+app.Use(async (context, next) =>
+{
+    if (System.Diagnostics.Activity.Current is { } activity)
+        context.Response.Headers["X-Trace-Id"] = activity.TraceId.ToString();
+    await next();
+});
+
+app.MapGet("/api/v1/operations", Operations.ReadAsync)
+    .RequireAuthorization()
+    .WithSummary("Read the latest 50 workflows and aggregate inventory and delivery counters.");
 
 // A ready API must have a usable schema. Do not start healthy when database
 // initialization failed; the orchestrator should restart or surface the failure.

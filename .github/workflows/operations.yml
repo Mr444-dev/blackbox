@@ -1,0 +1,25 @@
+name: Operations drill
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  capture:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    env:
+      BLACKBOX_API_KEY: ephemeral-ci-drill-key-not-for-production
+      BLACKBOX_POSTGRES_PASSWORD: disposable-ci-postgres-password
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker compose up --build -d
+      - name: Wait for database and API
+        run: curl --fail --retry 30 --retry-connrefused --retry-delay 2 http://localhost:5000/health/ready
+      - run: python3 scripts/operations.py
+      - uses: actions/upload-artifact@v6
+        with:
+          name: operations
+          path: capture.json
+      - if: failure()
+        run: docker compose logs --tail 40 api worker
+      - if: always()
+        run: docker compose down -v
