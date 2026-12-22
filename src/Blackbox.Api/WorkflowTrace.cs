@@ -42,6 +42,27 @@ internal static class WorkflowTrace
             return Results.NotFound(new { error = $"Workflow {id} not found." });
 
         var workflow = rows[0];
+        // Row 101 is a pagination sentinel. Never count it or a left-join placeholder.
+        // Receipt evidence wins over dispatcher state: an acknowledgement may arrive
+        // before the publisher records its own success.
+        var visible = rows.Take(100).Where(row => row.CreatedAt.HasValue).ToArray();
+        var matched = 0;
+        var mismatched = 0;
+        var publishedWithoutReceipt = 0;
+        var failedWithoutReceipt = 0;
+        var awaitingDispatch = 0;
+        foreach (var row in visible)
+        {
+            switch (row.Matches, row.Dispatch)
+            {
+                case (true, _): matched++; break;
+                case (false, _): mismatched++; break;
+                case (null, "Published"): publishedWithoutReceipt++; break;
+                case (null, "Failed"): failedWithoutReceipt++; break;
+                default: awaitingDispatch++; break;
+            }
+        }
+
         return Results.Ok(new
         {
             schema = "blackbox.workflow.v1",
@@ -51,7 +72,12 @@ internal static class WorkflowTrace
             workflow.Projected,
             stock = new { workflow.ActiveUnits, workflow.ReleasedUnits, workflow.ConsumedUnits },
             truncated = rows.Count > 100,
-            events = rows.Take(100).Where(row => row.CreatedAt.HasValue).Select(row => new
+            window = new
+            {
+                count = visible.Length, matched, mismatched,
+                publishedWithoutReceipt, failedWithoutReceipt, awaitingDispatch
+            },
+            events = visible.Select(row => new
             {
                 row.EventId, row.EventType, row.Dispatch, row.Retries,
                 row.CreatedAt, row.PublishedAt, row.ReceivedAt, row.Matches

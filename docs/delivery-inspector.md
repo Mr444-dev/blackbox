@@ -1,5 +1,27 @@
 # Follow an order through Blackbox
 
+## Read the console in one minute
+
+Select **Change payload, reuse ID**. The first attempt committed revision 1. The next offset carried an identical copy. The last offset carried revision 2 under the same ID. Select each log row to see which key was checked and why the outcome changed. Switch to **Consumer + Kafka offset** and compare the two write counts. Switching modes recalculates the entire synthetic history, including earlier attempts.
+
+![Three delivery attempts with one quarantined conflict](console-conflict.jpg)
+
+## Inspect a real trace
+
+Use **Local trace → Explore sample trace** for a synthetic example. For a real workflow, export the authenticated trace endpoint and open the JSON locally. The UI never needs credentials. Clear the trace before sharing a screen.
+
+The optional `window` object describes only the returned Outbox rows. Its five counts sum to `window.count`. The client recomputes these counts, rejects inconsistent summaries and still accepts earlier v1 files that omitted the summary.
+
+| Category | Evidence in the snapshot | First check |
+| --- | --- | --- |
+| matched | The consumer receipt has equal JSON | Compare projection state separately. |
+| mismatched | Same key, unequal JSON | Inspect the producer and conflict records before considering a replay. |
+| publishedWithoutReceipt | Published, no matching consumer receipt yet | Take a second snapshot. An observation gap alone cannot prove message loss. |
+| failedWithoutReceipt | Failed dispatch with no receipt | Examine the dispatcher retry history. |
+| awaitingDispatch | Pending or processing with no receipt | Check lease expiry and whether a worker is running. |
+
+A receipt can arrive before the dispatcher records success. Receipt evidence takes precedence. The API computes counts from the existing PostgreSQL query without a separate count query. The 101st row only signals truncation. Never compare a truncated window directly with the workflow-wide projection counter.
+
 ## Compare two failure windows
 
 Run `python -m http.server 8000 --bind 127.0.0.1 --directory demo` from the repository root.

@@ -1,58 +1,289 @@
 <!doctype html>
 <html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#0b1017">
-  <title>Blackbox | Delivery inspector</title>
-  <meta name="description" content="Replay Kafka events and inspect measured PostgreSQL receipts from a Blackbox CI run.">
-  <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="style.css?v=4">
-  <script defer src="viewer.js?v=4"></script>
-  <script defer src="trace.js?v=4"></script>
-</head>
-<body>
-  <header>
-    <nav aria-label="Blackbox project">
-      <a class="brand" href="#replay-lab"><svg viewBox="0 0 32 32" width="28" height="28" aria-hidden="true"><path fill="currentColor" d="M16 0 31 8 16 16 1 8Z M1 12 16 20 31 12V18L16 26 1 18Z M1 22 16 30 31 22V24L16 32 1 24Z"/></svg>Blackbox <span>Delivery inspector</span></a>
-      <div class="navgroup"><a href="#replay-lab" aria-current="page">Replay</a><a href="#evidence">Measured run</a><a href="#trace">Local trace</a></div>
-      <div class="navgroup outward"><a href="https://portfolio.michaelrusinek.workers.dev/work/blackbox/" target="_blank" rel="noopener">Case study ↗</a><a href="https://github.com/Mr444-dev/blackbox" target="_blank" rel="noopener">GitHub ↗</a></div>
-    </nav>
-  </header>
-  <main>
-    <section id="replay-lab" aria-labelledby="replay-title">
-      <div class="intro"><div><small>Synthetic replay &nbsp; / &nbsp; Order 10482</small><h1 id="replay-title">One event, two deliveries</h1><p>Replay a Kafka record under a new offset. Which key prevents the second write?</p></div><button id="restart">↺ &nbsp; Reset replay</button></div>
-      <div class="grid">
-        <section class="panel flow" aria-label="Delivery path">
-          <div><small>01 &nbsp; / &nbsp; API</small><h2>Outbox</h2><strong id="events">1 event</strong></div><i aria-hidden="true">→</i>
-          <div><small>02 &nbsp; / &nbsp; Broker</small><h2>Kafka</h2><strong id="sends">2 records</strong></div><i aria-hidden="true">→</i>
-          <div><small>03 &nbsp; / &nbsp; SQL</small><h2>Inbox</h2><strong id="writes">1 receipt</strong></div>
-        </section>
-        <aside class="panel controls"><small>Projection updates</small><div class="stat" role="status"><strong id="effects">1</strong><b class="pill" id="badge">Once per event</b></div>
-          <label for="mode">Deduplication key</label><select id="mode"><option value="event">Consumer + EventId</option><option value="offset">Consumer + Kafka offset</option></select>
-          <p id="explain" aria-live="polite"></p>
-          <button class="primary" id="replay">Republish first event</button><button id="conflict">Change payload, reuse ID</button><button id="fail">Roll back a new event</button><button id="retry" hidden>Retry the same offset</button>
-        </aside>
-        <section class="panel ledger"><div class="between"><h2>Delivery log</h2><button id="export">Export CSV ↓</button></div>
-          <div class="entry labels" aria-hidden="true"><small>Attempt</small><small>Event</small><small>Offset</small><small>Result</small></div>
-          <div id="log" role="list" aria-label="Attempts, newest first" tabindex="0"></div><p id="summary"></p>
-        </section>
-      </div>
-      <footer class="replay-foot"><span>One consumer, topic and partition. Switching keys recalculates every attempt.</span><a href="#evidence">See the CI measurements →</a></footer>
-    </section>
-    <section id="evidence" class="evidence" aria-labelledby="evidence-title">
-      <div class="sectionhead"><div><small>GitHub Actions &nbsp; / &nbsp; Run 49801958877</small><h2 id="evidence-title">Where were the other 51 receipts?</h2><p>One synthetic workload. Two PostgreSQL snapshots 10.148 seconds apart.</p></div><a href="https://github.com/Mr444-dev/blackbox/actions/runs/49801958877" target="_blank" rel="noopener">Inspect run ↗</a></div>
-      <div class="metrics"><article class="panel"><small>First observation</small><strong>34 <span>/ 85</span></strong><p>matching Inbox receipts</p></article><article class="panel"><small>Second read</small><strong class="mint">85 <span>/ 85</span></strong><p>matching Inbox receipts</p></article><article class="panel"><small>WorkflowCreated p95</small><strong>933 <span>→</span> 1,136 <span>ms</span></strong><p>22 then 63 measured rows</p></article></div>
-      <article class="panel chart"><div class="between"><div><h3>Receipt coverage by event type</h3><p>The counts show the first read. Every category reached full coverage by the second read.</p></div><a class="data-link" href="https://github.com/Mr444-dev/blackbox/blob/main/docs/measurements/49801958877/Blackbox_Tableau.csv">CSV ↗</a></div><div class="bars" role="img" aria-label="At the first snapshot, 22 of 63 workflow-created, 5 of 8 resource-reserved, 5 of 8 workflow-validated, 1 of 3 completed 1 of 1 failed, and none of 2 processing-started events had matching receipts. By the second snapshot all 85 did.">
-        <div class="barrow"><span>Workflow created</span><progress value="22" max="63"></progress><b>22 / 63</b></div><div class="barrow"><span>Resource reserved</span><progress value="5" max="8"></progress><b>5 / 8</b></div><div class="barrow"><span>Workflow validated</span><progress value="5" max="8"></progress><b>5 / 8</b></div><div class="barrow"><span>Workflow completed</span><progress value="1" max="3"></progress><b>1 / 3</b></div><div class="barrow"><span>Processing started</span><progress value="0" max="2"></progress><b>0 / 2</b></div><div class="barrow"><span>Workflow failed</span><progress value="1" max="1"></progress><b>1 / 1</b></div>
-      </div><div class="chartlegend"><span><i></i>First observation</span><span><i></i>Additional receipts</span></div></article>
-      <div class="caveat"><b>How to read this</b><p>All 51 missing receipts appeared by the second snapshot. The exact drain time is unknown. The first p95 excluded 41 creation events, so the increase alone cannot establish a slowdown. This run predates the new dispatcher lease.</p></div>
-      <div class="downloads"><a href="https://github.com/Mr444-dev/blackbox/blob/main/docs/measurements/49801958877/Blackbox_Kafka_Receipts.ipynb">Notebook source ↗</a><a href="https://www.kaggle.com/code/michaelrusinek/blackbox-why-kafka-receipts-went-from-34-to-85">Kaggle analysis ↗</a></div>
-    </section>
-    <section id="trace" class="panel inspector" aria-labelledby="trace-title"><div class="between"><div><small>API response &nbsp; / &nbsp; your device</small><h2 id="trace-title">Inspect a workflow trace</h2></div><span class="eyebrow">Local file only</span></div>
-      <p>Export <code>GET /api/v1/workflows/{id}/trace</code> as JSON. Your browser reads the file locally. It never requests an API key or sends the file elsewhere.</p>
-      <label for="file">Workflow snapshot · up to 256 KiB</label><input id="file" type="file" accept=".json,application/json"><p id="notice" role="status"></p><div id="snapshot"></div>
-    </section>
-  </main>
-</body>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#101a30" />
+    <title>Blackbox | Delivery inspector</title>
+    <meta
+      name="description"
+      content="Replay Kafka events and inspect measured PostgreSQL receipts from a Blackbox CI run."
+    />
+    <link rel="icon" href="blackbox.svg" />
+    <link rel="stylesheet" href="style.css?v=5" />
+    <script defer src="viewer.js?v=5"></script>
+    <script defer src="trace.js?v=5"></script>
+  </head>
+  <body>
+    <header>
+      <nav aria-label="Blackbox project">
+        <a class="brand" href="#replay-lab"
+          ><img src="blackbox.svg" width="38" alt="" />Blackbox
+          <span>Delivery inspector</span></a
+        >
+        <div class="navgroup">
+          <a href="#replay-lab" aria-current="page">Replay</a
+          ><a href="#evidence">Measured run</a><a href="#trace">Local trace</a>
+        </div>
+        <div class="navgroup outward">
+          <a
+            href="https://portfolio.michaelrusinek.workers.dev/work/blackbox/"
+            target="_blank"
+            rel="noopener"
+            >Case study ↗</a
+          ><a
+            href="https://github.com/Mr444-dev/blackbox"
+            target="_blank"
+            rel="noopener"
+            >GitHub ↗</a
+          >
+        </div>
+      </nav>
+    </header>
+    <main>
+      <section id="replay-lab" aria-labelledby="replay-title">
+        <div class="intro">
+          <div>
+            <small
+              ><i class="status"></i> Simulation &nbsp; / &nbsp; Order
+              #10482</small
+            >
+            <h1 id="replay-title">Delivery console</h1>
+            <p>
+              Compare how two deduplication keys handle the same Kafka
+              deliveries.
+            </p>
+          </div>
+          <button id="restart">
+            <span data-icon="reset"></span>Reset replay
+          </button>
+        </div>
+        <div class="grid">
+          <section
+            class="compare panel"
+            aria-label="Comparison of the same attempts"
+          >
+            <div>
+              <small>Event ID</small><strong id="stableCount"></strong>
+              <p>Logical event writes</p>
+            </div>
+            <div>
+              <small>Kafka offset</small><strong id="offsetCount"></strong>
+              <p>Transport key writes</p>
+            </div>
+            <div>
+              <small>Difference</small><strong id="diff"></strong>
+              <p>Extra writes by offset</p>
+            </div>
+          </section>
+          <section class="panel flow" aria-label="Delivery path">
+            <div class="rail">
+              <small>Delivery path</small><span id="routeMode"></span>
+            </div>
+            <div class="path">
+              <div class="station">
+                <div class="unit" aria-hidden="true"><i></i><i></i><i></i></div>
+                <h2>Outbox</h2>
+                <strong id="events"></strong>
+              </div>
+              <div class="station">
+                <div class="unit" aria-hidden="true"><i></i><i></i><i></i></div>
+                <h2>Kafka</h2>
+                <strong id="sends"></strong>
+              </div>
+              <div class="station">
+                <div class="unit" aria-hidden="true"><i></i><i></i><i></i></div>
+                <h2>Inbox</h2>
+                <strong id="writes"></strong>
+              </div>
+            </div>
+          </section>
+          <aside class="panel controls">
+            <div class="between">
+              <h2><span data-icon="settings"></span>Replay controls</h2>
+            </div>
+            <small>Projection updates</small>
+            <div class="stat" role="status">
+              <strong id="effects">1</strong
+              ><b class="pill" id="badge">Once per event</b>
+            </div>
+            <label for="mode">Deduplication key</label
+            ><select id="mode">
+              <option value="event">Consumer + EventId</option>
+              <option value="offset">Consumer + Kafka offset</option>
+            </select>
+            <p id="explain" aria-live="polite"></p>
+            <button class="primary" id="replay">
+              <span data-icon="send"></span>Republish first event</button
+            ><button id="conflict">
+              <span data-icon="conflict"></span>Change payload, reuse ID</button
+            ><button id="fail">
+              <span data-icon="undo"></span>Roll back a new event</button
+            ><button id="retry" hidden>
+              <span data-icon="reset"></span>Retry the same offset
+            </button>
+          </aside>
+          <section class="panel ledger">
+            <div class="between">
+              <h2><span data-icon="list"></span>Delivery log</h2>
+              <button id="export">
+                <span data-icon="download"></span>Export CSV
+              </button>
+            </div>
+            <div class="entry labels" aria-hidden="true">
+              <small>Attempt</small><small>Event</small><small>Offset</small
+              ><small>Result</small>
+            </div>
+            <div
+              id="log"
+              role="list"
+              aria-label="Attempts, newest first"
+              tabindex="0"
+            ></div>
+            <p id="summary"></p>
+            <div id="decision" aria-live="polite"></div>
+          </section>
+        </div>
+        <footer class="replay-foot">
+          <span
+            >One consumer, topic and partition. Switching keys recalculates
+            every attempt.</span
+          ><a href="#evidence">See the CI measurements →</a>
+        </footer>
+      </section>
+      <section id="evidence" class="evidence" aria-labelledby="evidence-title">
+        <div class="sectionhead">
+          <div>
+            <small>GitHub Actions &nbsp; / &nbsp; Run 49801958877</small>
+            <h2 id="evidence-title">Where were the other 51 receipts?</h2>
+            <p>
+              One synthetic workload. Two PostgreSQL snapshots 10.148 seconds
+              apart.
+            </p>
+          </div>
+          <a
+            href="https://github.com/Mr444-dev/blackbox/actions/runs/49801958877"
+            target="_blank"
+            rel="noopener"
+            >Inspect run ↗</a
+          >
+        </div>
+        <div class="metrics">
+          <article class="panel">
+            <small>First observation</small
+            ><strong>34 <span>/ 85</span></strong>
+            <p>matching Inbox receipts</p>
+          </article>
+          <article class="panel">
+            <small>Second read</small
+            ><strong class="mint">85 <span>/ 85</span></strong>
+            <p>matching Inbox receipts</p>
+          </article>
+          <article class="panel">
+            <small>WorkflowCreated p95</small
+            ><strong>933 <span>→</span> 1,136 <span>ms</span></strong>
+            <p>22 then 63 measured rows</p>
+          </article>
+        </div>
+        <article class="panel chart">
+          <div class="between">
+            <div>
+              <h3>Receipt coverage by event type</h3>
+              <p>
+                The counts show the first read. Every category reached full
+                coverage by the second read.
+              </p>
+            </div>
+            <a
+              class="data-link"
+              href="https://github.com/Mr444-dev/blackbox/blob/main/docs/measurements/49801958877/Blackbox_Tableau.csv"
+              >CSV ↗</a
+            >
+          </div>
+          <div
+            class="bars"
+            role="img"
+            aria-label="At the first snapshot, 22 of 63 workflow-created, 5 of 8 resource-reserved, 5 of 8 workflow-validated, 1 of 3 completed 1 of 1 failed, and none of 2 processing-started events had matching receipts. By the second snapshot all 85 did."
+          >
+            <div class="barrow">
+              <span>Workflow created</span
+              ><progress value="22" max="63"></progress><b>22 / 63</b>
+            </div>
+            <div class="barrow">
+              <span>Resource reserved</span
+              ><progress value="5" max="8"></progress><b>5 / 8</b>
+            </div>
+            <div class="barrow">
+              <span>Workflow validated</span
+              ><progress value="5" max="8"></progress><b>5 / 8</b>
+            </div>
+            <div class="barrow">
+              <span>Workflow completed</span
+              ><progress value="1" max="3"></progress><b>1 / 3</b>
+            </div>
+            <div class="barrow">
+              <span>Processing started</span
+              ><progress value="0" max="2"></progress><b>0 / 2</b>
+            </div>
+            <div class="barrow">
+              <span>Workflow failed</span><progress value="1" max="1"></progress
+              ><b>1 / 1</b>
+            </div>
+          </div>
+          <div class="chartlegend">
+            <span><i></i>First observation</span
+            ><span><i></i>Additional receipts</span>
+          </div>
+        </article>
+        <div class="concentration">
+          <strong>80.4%</strong>
+          <p>
+            <b>41 of the 51 missing receipts were WorkflowCreated events.</b>
+            Start with that cohort when investigating this snapshot. Volume
+            alone does not establish a bottleneck.
+          </p>
+        </div>
+        <div class="caveat">
+          <b>How to read this</b>
+          <p>
+            All 51 missing receipts appeared by the second snapshot. The exact
+            drain time is unknown. The first p95 excluded 41 creation events, so
+            the increase alone cannot establish a slowdown. This run predates
+            the new dispatcher lease.
+          </p>
+        </div>
+        <div class="downloads">
+          <a
+            href="https://github.com/Mr444-dev/blackbox/blob/main/docs/measurements/49801958877/Blackbox_Kafka_Receipts.ipynb"
+            >Notebook source ↗</a
+          ><a
+            href="https://www.kaggle.com/code/michaelrusinek/blackbox-why-kafka-receipts-went-from-34-to-85"
+            >Kaggle analysis ↗</a
+          >
+        </div>
+      </section>
+      <section id="trace" class="panel inspector" aria-labelledby="trace-title">
+        <div class="between">
+          <div>
+            <small>API response &nbsp; / &nbsp; your device</small>
+            <h2 id="trace-title">Inspect a workflow trace</h2>
+          </div>
+          <span class="eyebrow">Local file only</span>
+        </div>
+        <p>
+          Export <code>GET /api/v1/workflows/{id}/trace</code> as JSON. Your
+          browser reads the file locally. It never requests an API key or sends
+          the file elsewhere.
+        </p>
+        <div class="downloads">
+          <button id="sample">Explore sample trace</button
+          ><button id="clear" hidden>Clear trace</button>
+        </div>
+        <label for="file">Workflow snapshot · up to 256 KiB</label
+        ><input id="file" type="file" accept=".json,application/json" />
+        <p id="notice" role="status"></p>
+        <div id="snapshot"></div>
+      </section>
+    </main>
+  </body>
 </html>

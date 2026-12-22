@@ -6,6 +6,14 @@
 
 ![One order with two Kafka records, one Inbox receipt and one projection update](docs/interactive-preview.jpg)
 
+## Walk through a delivery incident
+
+1. Open the console and choose **Change payload, reuse ID**. Inspect the quarantined attempt.
+2. Switch from **Consumer + EventId** to **Consumer + Kafka offset**. The same three deliveries now produce three writes instead of one.
+3. Open **Local trace** and choose **Explore sample trace**. Filter by missing receipts or mismatched payloads before looking at individual timestamps.
+
+The replay and the sample are simulations. The [measured evidence](docs/measurements/49801958877/) comes from a separate CI workload. At the first read, 41 of the 51 missing receipts belonged to workflow creation. All 51 appeared by the second read. The two snapshots cannot identify the exact time each receipt arrived.
+
 ## What I built
 
 I built this .NET 10 prototype to follow an order through two separate failure boundaries. ASP.NET Core takes the request, PostgreSQL owns the order and stock, and a background worker sends events to Kafka. A second worker builds a read model. The carrier is a local simulator.
