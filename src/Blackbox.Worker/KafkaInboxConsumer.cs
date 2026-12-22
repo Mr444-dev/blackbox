@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.Text;
 using Blackbox.Infrastructure.Services;
 using Confluent.Kafka;
 
@@ -58,6 +60,15 @@ public sealed class KafkaInboxConsumer : BackgroundService
             var messageId = InboxMessageProcessor.ResolveMessageId(payload, transportMessageId);
             try
             {
+                using var consume = new Activity("blackbox.kafka.consume")
+                    .SetIdFormat(ActivityIdFormat.W3C);
+                // Old records and nonstandard publishers may omit the tracing header.
+                if (record.Message.Headers is { } headers &&
+                    headers.TryGetLastBytes("traceparent", out var raw) && raw is { Length: 55 } &&
+                    ActivityContext.TryParse(Encoding.ASCII.GetString(raw), null, out var parent))
+                    consume.SetParentId(parent.TraceId, parent.SpanId, parent.TraceFlags);
+                consume.Start();
+                var started = Stopwatch.GetTimestamp();
                 await using var scope = _scopeFactory.CreateAsyncScope();
                 var processor = scope.ServiceProvider.GetRequiredService<IInboxMessageProcessor>();
                 var result = await processor.ProcessAsync(
@@ -91,6 +102,10 @@ public sealed class KafkaInboxConsumer : BackgroundService
 
                 // Commit only after the projection, duplicate check, or quarantine has committed in PostgreSQL.
                 consumer.Commit(record);
+                _logger.LogInformation(
+                    "BlackboxConsume {TraceId} {SpanId} {ParentId} {MessageId} {ElapsedUs}",
+                    consume.TraceId, consume.SpanId, consume.ParentSpanId, messageId,
+                    (long)Stopwatch.GetElapsedTime(started).TotalMicroseconds);
             }
             catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
             {
