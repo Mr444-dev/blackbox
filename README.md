@@ -6,6 +6,12 @@
 
 Start with 12 units. Reserve three and retry the same request. Nine should remain. Cancel to recover the stock or ship to commit it. The [edge service](session-worker.js) serializes writes in one SQLite backed Durable Object per session. A random capability stays in session storage. Sessions expire after 15 minutes and accept up to 32 orders. This standalone exercise does not publish to Kafka. For the full .NET pipeline use Docker Compose below.
 
+### Try the full stack in a disposable workspace
+
+Run `python scripts/try_stack.py` from a checkout with Docker Compose v2 and Python 3.10 or later. Open the printed local URL and paste the temporary key into the monitor. In the terminal enter **pause**, **create**, **retry**, **reserve**, **complete**, then **trace**. Resume with **resume** and inspect the trace again after delivery. The retry repeats the creation key and checks that the original ID comes back.
+
+**quit** tears down this session and its database volume. Keep the terminal open until cleanup finishes. Ports are bound to loopback. A forced process kill can leave resources behind. Only the API is intended for host access, with Kafka clients running inside Compose. CI runs a fresh create, retry, reserve, complete and trace cycle.
+
 ![Blackbox order console with inventory, consumer receipts and connected Kafka spans](docs/operations.jpg)
 
 I stopped the worker, submitted 12 synthetic orders and restarted it with 28 events waiting in PostgreSQL. All 28 reached the Inbox. Both Kafka partitions reported zero lag, but a simulated carrier failure left a dead letter. Select **Kafka & DLQ → Failed dispatch** to see why the order still holds stock.
@@ -335,4 +341,5 @@ See [`docs/PROJECT_PLAN.md`](docs/PROJECT_PLAN.md). Next reliability milestones 
 ## Copyright and reuse
 
 Original project code and documentation by Michał Rusinek (Mr444-dev) are not offered under an open-source license; all rights are reserved. See [LICENSE](LICENSE). Third-party dependencies and assets remain under their respective licenses.
+
 

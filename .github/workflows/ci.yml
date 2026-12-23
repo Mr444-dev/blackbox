@@ -134,3 +134,5 @@ jobs:
       - name: Stop stack
         if: always()
         run: docker compose down --volumes --remove-orphans
+      - name: Exercise disposable reviewer stack
+        run: python3 scripts/try_stack.py --smoke
