@@ -1,14 +1,25 @@
 # Blackbox
 
-**What happens if Kafka delivers an order twice?** The first delivery updates a PostgreSQL read model. An identical copy at another offset leaves it unchanged. If the second copy carries a different amount under the same event ID, the consumer quarantines the conflict.
+**The consumer caught up. One order still needed attention.**
 
-[Interactive replay](https://portfolio.michaelrusinek.workers.dev/demos/blackbox/) · [Hugging Face demo](https://huggingface.co/spaces/Mr444dev/blackbox-delivery-inspector) · [Kaggle notebook](https://www.kaggle.com/code/michaelrusinek/blackbox-why-kafka-receipts-went-from-34-to-85) · [Run locally](#run-locally) · [Inspect a workflow](docs/delivery-inspector.md) · [Recorded API demo](#recorded-demo) · [Case study](https://portfolio.michaelrusinek.workers.dev/work/blackbox/)
+[Open the console](https://portfolio.michaelrusinek.workers.dev/demos/blackbox/) · [Watch 28 seconds](docs/operations.mp4) · [Read the evidence](docs/operations.md) · [Recorded API](https://portfolio.michaelrusinek.workers.dev/api/blackbox/v1/orders) · [Run locally](#run-locally)
 
-![One order with two Kafka records, one Inbox receipt and one projection update](docs/interactive-preview.jpg)
+![Blackbox order console with inventory, consumer receipts and connected Kafka spans](docs/operations.jpg)
+
+I stopped the worker, submitted 12 synthetic orders and restarted it with 28 events waiting in PostgreSQL. All 28 reached the Inbox. Both Kafka partitions reported zero lag, but a simulated carrier failure left a dead letter. Select **Kafka & DLQ → Failed dispatch** to see why the order still holds stock.
+
+| Question | Evidence |
+| --- | --- |
+| Did the worker recover? | [Replay the observed queue and receipt counts](demo/capture.json) from [GitHub Actions](https://github.com/Mr444-dev/blackbox/actions/runs/51203326945). |
+| Can I follow one event? | Select an order and inspect its producer and consumer span IDs, partition, offset and receipt. |
+| What did concurrency cost? | Eight clients increased throughput from 452 to 1,082 reads/s. The p95 increased from 2.39 to 19.51 ms. [Measurement method](docs/operations.md#read-performance). |
+| Can I see current orders? | Open [the local Development console](http://127.0.0.1:5000/live.html) after starting Compose. The public console reads a fixed recording. |
+
+[Case study](https://portfolio.michaelrusinek.workers.dev/work/blackbox/) · [Hugging Face replay](https://huggingface.co/spaces/Mr444dev/blackbox-delivery-inspector) · [Kaggle notebook](https://www.kaggle.com/code/michaelrusinek/blackbox-why-kafka-receipts-went-from-34-to-85) · [Trace contract](docs/delivery-inspector.md)
 
 ## Walk through a delivery incident
 
-1. Open the console and choose **Change payload, reuse ID**. Inspect the quarantined attempt.
+1. Open the **Replay** tab and choose **Change payload, reuse ID**. Inspect the quarantined attempt.
 2. Switch from **Consumer + EventId** to **Consumer + Kafka offset**. The same three deliveries now produce three writes instead of one.
 3. Open **Local trace** and choose **Explore sample trace**. Filter by missing receipts or mismatched payloads before looking at individual timestamps.
 

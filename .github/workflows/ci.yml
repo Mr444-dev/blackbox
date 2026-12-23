@@ -69,9 +69,8 @@ jobs:
       - name: Type-check API test suite
         working-directory: tests/blackbox-e2e
         run: npx tsc --noEmit --pretty false
-      - name: Install Chromium
-        working-directory: tests/blackbox-e2e
-        run: npx playwright install --with-deps chromium
+      - name: Check preinstalled Chrome
+        run: google-chrome --version
       - name: Run Playwright API suite
         working-directory: tests/blackbox-e2e
         run: npx playwright test

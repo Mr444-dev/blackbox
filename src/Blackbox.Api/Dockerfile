@@ -22,6 +22,8 @@ FROM mcr.microsoft.com/dotnet/aspnet:10.0-alpine AS runtime
 WORKDIR /app
 COPY --from=build /app/publish .
 
+COPY demo/blackbox.svg demo/style.css demo/operations.css demo/live.html demo/live.js ./wwwroot/
+
 ENV ASPNETCORE_URLS=http://+:8080
 EXPOSE 8080
 

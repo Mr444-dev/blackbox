@@ -104,6 +104,15 @@ static bool ContainsNullCharacter(JsonElement element) => element.ValueKind swit
 
 if (app.Environment.IsDevelopment())
 {
+    app.UseStaticFiles(new StaticFileOptions
+    {
+        OnPrepareResponse = asset =>
+        {
+            asset.Context.Response.Headers.ContentSecurityPolicy =
+                "default-src 'self'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'";
+            asset.Context.Response.Headers.CacheControl = "no-store";
+        }
+    });
     app.UseSwagger();
     app.UseSwaggerUI();
 }

@@ -4,26 +4,30 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#101a30" />
-    <title>Blackbox | Delivery inspector</title>
+    <title>Blackbox | Order operations</title>
     <meta
       name="description"
       content="Replay Kafka events and inspect measured PostgreSQL receipts from a Blackbox CI run."
     />
     <link rel="icon" href="blackbox.svg" />
     <link rel="stylesheet" href="style.css?v=5" />
+    <link rel="stylesheet" href="operations.css" />
+    <script defer src="capture.js"></script>
+    <script defer src="operations.js"></script>
     <script defer src="viewer.js?v=5"></script>
     <script defer src="trace.js?v=5"></script>
   </head>
   <body>
     <header>
       <nav aria-label="Blackbox project">
-        <a class="brand" href="#replay-lab"
+        <a class="brand" href="#operations"
           ><img src="blackbox.svg" width="38" alt="" />Blackbox
-          <span>Delivery inspector</span></a
+          <span>Operations</span></a
         >
         <div class="navgroup">
-          <a href="#replay-lab" aria-current="page">Replay</a
-          ><a href="#evidence">Measured run</a><a href="#trace">Local trace</a>
+          <a href="#operations" aria-current="page">Orders</a
+          ><a href="#replay-lab">Replay</a><a href="#evidence">Measured run</a
+          ><a href="#trace">Local trace</a>
         </div>
         <div class="navgroup outward">
           <a
@@ -41,6 +45,131 @@
       </nav>
     </header>
     <main>
+      <section id="operations" aria-labelledby="ops-title">
+        <div class="intro">
+          <div>
+            <small
+              ><i class="status"></i> Recorded CI run · synthetic orders</small
+            >
+            <h1 id="ops-title">Order operations</h1>
+            <p id="runMeta"></p>
+          </div>
+          <div class="links">
+            <a id="origin" target="_blank" rel="noopener">View CI run ↗</a
+            ><a href="capture.json" download>Export JSON ↓</a>
+          </div>
+        </div>
+        <div class="workspace">
+          <div class="monitor">
+            <div class="between">
+              <small>Worker recovery</small><span id="phase"></span>
+            </div>
+            <div class="numbers">
+              <div><strong id="queue"></strong>Outbox queued</div>
+              <div><strong id="publishes"></strong>Published</div>
+              <div><strong id="receipts"></strong>Inbox receipts</div>
+            </div>
+            <div id="progress" aria-hidden="true"></div>
+            <div class="between">
+              <button id="restartWorker">Replay recovery</button
+              ><input
+                id="scrub"
+                aria-label="Recovery snapshot"
+                type="range"
+                min="0"
+                step="1"
+              /><output id="elapsed"></output>
+            </div>
+          </div>
+          <div class="panel inventory">
+            <small>Inventory · units</small>
+            <div class="numbers" id="stock"></div>
+            <div id="stockBar"></div>
+            <p id="stockInfo"></p>
+          </div>
+        </div>
+        <div class="tabs" role="group" aria-label="Recorded views">
+          <button data-view="orders" aria-pressed="true">
+            <span data-icon="box"></span>Orders</button
+          ><button data-view="broker" aria-pressed="false">
+            <span data-icon="network"></span>Kafka &amp; DLQ</button
+          ><button data-view="timings" aria-pressed="false">
+            <span data-icon="pulse"></span>Performance
+          </button>
+        </div>
+        <div id="orders" class="workspace">
+          <div class="panel">
+            <div class="between">
+              <h2>Workflows <span id="orderCount"></span></h2>
+              <select id="filter" aria-label="Filter workflow status">
+                <option value="">All statuses</option>
+              </select>
+            </div>
+            <div class="orderrow heading">
+              <small>Order ID</small><small>Status</small
+              ><small>Receipts</small>
+            </div>
+            <div id="orderlist"></div>
+          </div>
+          <div class="panel">
+            <div class="between">
+              <h2>Event trace</h2>
+              <code id="selected"></code>
+            </div>
+            <p class="hint">
+              <b class="swatch"></b> Publish &nbsp;
+              <b class="swatch teal"></b> Consume &nbsp; · &nbsp; Select an
+              event for details.
+            </p>
+            <div id="timeline"></div>
+            <div id="spanDetail"></div>
+            <p class="hint" id="reservation"></p>
+            <details id="requestList">
+              <summary>HTTP request trace IDs</summary>
+              <div id="requestIds"></div>
+            </details>
+          </div>
+        </div>
+        <div id="broker" class="workspace" hidden>
+          <div class="panel">
+            <h2><span data-icon="network"></span>Consumer offsets</h2>
+            <p class="hint">blackbox-inbox-v2 · observed after recovery</p>
+            <div id="partitions"></div>
+            <p>
+              Lag is the log end offset minus the committed offset at one
+              observation.
+            </p>
+          </div>
+          <div class="panel">
+            <h2><span data-icon="conflict"></span>Exception queue</h2>
+            <div id="exceptions"></div>
+            <p>
+              Carrier attempts and broker retries are separate counters. The
+              replay below is isolated from this recording.
+            </p>
+          </div>
+        </div>
+        <div id="timings" class="workspace" hidden>
+          <div class="panel">
+            <h2>Trace endpoint latency</h2>
+            <p class="hint">GET /api/v1/workflows/{id}/trace · milliseconds</p>
+            <div id="latency"></div>
+          </div>
+          <div class="panel">
+            <h2>Throughput</h2>
+            <div id="throughput"></div>
+            <p>
+              12 warmup reads. One client, then eight concurrent clients. Each
+              request opens a loopback HTTP connection on the CI runner.
+              Includes reading and decoding the response.
+            </p>
+          </div>
+        </div>
+        <p class="fine">
+          Recorded snapshots, not a live production feed. The slider changes
+          delivery counters only. Orders and offsets show the final observation.
+        </p>
+      </section>
       <section id="replay-lab" aria-labelledby="replay-title">
         <div class="intro">
           <div>
@@ -48,7 +177,7 @@
               ><i class="status"></i> Simulation &nbsp; / &nbsp; Order
               #10482</small
             >
-            <h1 id="replay-title">Delivery console</h1>
+            <h1 id="replay-title">Delivery sandbox</h1>
             <p>
               Compare how two deduplication keys handle the same Kafka
               deliveries.

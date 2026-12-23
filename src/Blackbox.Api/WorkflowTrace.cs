@@ -6,8 +6,9 @@ namespace Blackbox.Api;
 
 internal static class WorkflowTrace
 {
-    internal static async Task<IResult> ReadAsync(Guid id, BlackboxDbContext db, CancellationToken ct)
+    internal static async Task<IResult> ReadAsync(Guid id, BlackboxDbContext db, HttpResponse response, CancellationToken ct)
     {
+        response.Headers.CacheControl = "no-store";
         // Use one statement so a concurrent commit cannot split the snapshot.
         // Resource events are keyed by SKU, so match the envelope's workflow ID.
         // Restrict output to operational fields. Never return the order payload.

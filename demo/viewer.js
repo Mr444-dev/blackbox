@@ -2,6 +2,9 @@
 const $ = (id) => document.getElementById(id);
 
 const glyphs = {
+  box: "M3 7l9-5 9 5v10l-9 5-9-5z M3 7l9 5 9-5M12 12v10M7 5l9 5",
+  pulse: "M2 12h5l3-9 4 18 3-9h5",
+  network: "M4 3h6v6H4z M14 15h6v6h-6z M4 15h6v6H4z M7 9v6m0-3h10v3",
   reset: "M4 10a8 8 0 1 1 2 8 M4 4v6h6",
   send: "M3 4l18 8-18 8 3-8z M6 12h14",
   conflict: "M12 3 2 21h20L12 3z M12 9v5m0 3v.2",

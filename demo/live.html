@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Blackbox | Local operations</title>
+    <link rel="icon" href="/blackbox.svg" />
+    <link rel="stylesheet" href="/style.css" />
+    <link rel="stylesheet" href="/operations.css" />
+    <script defer src="/live.js"></script>
+  </head>
+  <body>
+    <header>
+      <nav>
+        <div class="brand">
+          <img width="38" alt="" src="/blackbox.svg" />Blackbox
+        </div>
+        <small>Development · read only</small>
+      </nav>
+    </header>
+    <main id="operations">
+      <div class="intro">
+        <div>
+          <h1>Local operations</h1>
+          <p id="status" role="status">
+            Connect to the API on this machine. The key stays in this tab.
+          </p>
+        </div>
+        <button hidden id="stop">Disconnect</button>
+      </div>
+      <section class="panel" id="login">
+        <label for="key">Local X-API-Key</label
+        ><input
+          id="key"
+          type="password"
+          autocomplete="off"
+          maxlength="512"
+        /><button id="connect" class="primary">Connect</button>
+      </section>
+      <div id="session" hidden>
+        <section class="monitor">
+          <small>PostgreSQL · refresh every 5 seconds</small>
+          <div class="numbers" id="delivery"></div>
+          <div id="inventory"></div>
+        </section>
+        <div class="intro">
+          <h2>Latest 50 workflows</h2>
+          <button id="refresh">Refresh now</button>
+        </div>
+        <div class="workspace">
+          <section class="panel">
+            <div class="orderrow heading">
+              <small>Order ID</small><small>Status</small><small>Version</small>
+            </div>
+            <div id="orderlist"></div>
+          </section>
+          <section class="panel">
+            <h2>Workflow trace</h2>
+            <p class="hint" id="context"></p>
+            <div id="events"></div>
+          </section>
+        </div>
+      </div>
+    </main>
+  </body>
+</html>
