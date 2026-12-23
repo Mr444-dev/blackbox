@@ -2,7 +2,9 @@
 
 **The consumer caught up. One order still needed attention.**
 
-[Open the console](https://portfolio.michaelrusinek.workers.dev/demos/blackbox/) · [Watch 28 seconds](docs/operations.mp4) · [Read the evidence](docs/operations.md) · [Recorded API](https://portfolio.michaelrusinek.workers.dev/api/blackbox/v1/orders) · [Run locally](#run-locally)
+[Try live reservations](https://portfolio.michaelrusinek.workers.dev/demos/blackbox/session) · [Open the console](https://portfolio.michaelrusinek.workers.dev/demos/blackbox/) · [Watch 28 seconds](docs/operations.mp4) · [Read the evidence](docs/operations.md) · [Recorded API](https://portfolio.michaelrusinek.workers.dev/api/blackbox/v1/orders) · [Run locally](#run-locally)
+
+Start with 12 units. Reserve three and retry the same request. Nine should remain. Cancel to recover the stock or ship to commit it. The [edge service](session-worker.js) serializes writes in one SQLite backed Durable Object per session. A random capability stays in session storage. Sessions expire after 15 minutes and accept up to 32 orders. This standalone exercise does not publish to Kafka. For the full .NET pipeline use Docker Compose below.
 
 ![Blackbox order console with inventory, consumer receipts and connected Kafka spans](docs/operations.jpg)
 
@@ -333,3 +335,4 @@ See [`docs/PROJECT_PLAN.md`](docs/PROJECT_PLAN.md). Next reliability milestones 
 ## Copyright and reuse
 
 Original project code and documentation by Michał Rusinek (Mr444-dev) are not offered under an open-source license; all rights are reserved. See [LICENSE](LICENSE). Third-party dependencies and assets remain under their respective licenses.
+

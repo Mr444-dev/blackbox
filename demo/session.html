@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width, initial-scale=1"
+  /><title>Stock desk | Blackbox</title
+  ><link rel="stylesheet" href="session.css" />
+  <script defer src="session.js"></script>
+  <main>
+    <a href="./">← Blackbox / Recorded run</a>
+    <h1>Stock desk</h1>
+    <p>
+      Start a private 15 minute session with 12 units. Reserve stock, retry a
+      request, then ship or cancel. Only cancellation returns stock.
+    </p>
+    <small
+      >Cloudflare Durable Objects · Independent backend demonstration · No real
+      shipments or Kafka messages</small
+    >
+    <section>
+      <button id="open">Start session</button>
+      <span id="status" role="status">Ready</span>
+    </section>
+    <div id="desk" hidden>
+      <article>
+        <small>AVAILABLE UNITS</small><strong id="stock"></strong>
+        <label
+          >Quantity <input type="number" min="1" max="12" value="3" id="qty"
+        /></label>
+        <button id="reserve">Reserve</button>
+        <button id="retry">Retry last write</button>
+        <button id="read">Refresh</button>
+      </article>
+      <section>
+        <h2>Orders</h2>
+        <div id="list"></div>
+      </section>
+      <h2>Transaction log</h2>
+      <div id="events"></div>
+    </div>
+  </main>
+</html>
