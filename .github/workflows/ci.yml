@@ -1,6 +1,7 @@
 name: Blackbox CI
 
 on:
+  workflow_dispatch:
   push:
     branches: [main, master]
   pull_request:
@@ -11,6 +12,7 @@ permissions:
 
 jobs:
   backend:
+    timeout-minutes: 20
     name: Build and .NET tests
     runs-on: ubuntu-24.04
     steps:
@@ -25,14 +27,15 @@ jobs:
         env:
           BLACKBOX_TESTCONTAINERS: "true"
       - uses: actions/upload-artifact@v6
-        if: always()
+        if: failure()
         with:
           name: dotnet-test-results
           path: "**/TestResults/*.trx"
           if-no-files-found: ignore
-          retention-days: 14
+          retention-days: 5
 
   api-e2e:
+    timeout-minutes: 25
     name: Docker Compose and Playwright API tests
     runs-on: ubuntu-24.04
     needs: backend
@@ -119,15 +122,15 @@ jobs:
           name: delivery-cohorts
           path: ${{ runner.temp }}/delivery/*.csv
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 7
       - name: Upload Playwright report
         uses: actions/upload-artifact@v6
-        if: always()
+        if: failure()
         with:
           name: playwright-report
           path: tests/blackbox-e2e/playwright-report/
           if-no-files-found: ignore
-          retention-days: 14
+          retention-days: 5
       - name: Show service logs on failure
         if: failure()
         run: docker compose logs --no-color
