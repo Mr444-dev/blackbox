@@ -1,8 +1,27 @@
 # Blackbox
 
-**The consumer caught up. One order still needed attention.**
+**C# · .NET 10 · PostgreSQL · Kafka**
 
-[Try live reservations](https://portfolio.michaelrusinek.workers.dev/demos/blackbox/session) · [Open the console](https://portfolio.michaelrusinek.workers.dev/demos/blackbox/) · [Watch 28 seconds](docs/operations.mp4) · [Read the evidence](docs/operations.md) · [Recorded API](https://portfolio.michaelrusinek.workers.dev/api/blackbox/v1/orders) · [Run locally](#run-locally)
+**The queue is empty. Can the order ship?** I stopped the worker, submitted 12 synthetic orders and restarted it. Both Kafka partitions caught up, but a failed carrier dispatch still held inventory.
+
+[**Live stock desk ↗**](https://portfolio.michaelrusinek.workers.dev/demos/blackbox/session.html) · [**Watch 28 s · Recovery drill**](https://portfolio.michaelrusinek.workers.dev/media/blackbox.mp4) · [Case study](https://portfolio.michaelrusinek.workers.dev/work/blackbox/) · [Architecture](#what-i-built) · [Raw data](demo/capture.json)
+
+[![Order console with Kafka offsets and the failed dispatch](docs/operations.jpg)](https://portfolio.michaelrusinek.workers.dev/media/blackbox.mp4)
+
+## How it works
+
+<a href="demo/capture.json">
+  <picture>
+    <source media="(max-width: 700px)" srcset="docs/overview/mobile.svg">
+    <img width="100%" src="docs/overview/overview.svg" alt="PostgreSQL to Kafka to Inbox. Worker restart. Counts from the same drill. Queued 28, Received 28, Dead letters 1.">
+  </picture>
+</a>
+
+The two 28s describe the same events at different times. The dead letter belongs to the carrier workflow. [Open the recorded console](https://portfolio.michaelrusinek.workers.dev/demos/blackbox/) and choose **Kafka & DLQ → Failed dispatch** to see why transport health alone cannot settle the order.
+
+**Read the code** · [Claim an outbox message](src/Blackbox.Infrastructure/Services/OutboxProcessor.cs) → [Consume from Kafka](src/Blackbox.Worker/KafkaInboxConsumer.cs) → [Apply the inbox transaction](src/Blackbox.Infrastructure/Services/InboxMessageProcessor.cs)
+
+## Try a reservation
 
 Start with 12 units. Reserve three and retry the same request. Nine should remain. Cancel to recover the stock or ship to commit it. The [edge service](session-worker.js) serializes writes in one SQLite backed Durable Object per session. A random capability stays in session storage. Sessions expire after 15 minutes and accept up to 32 orders. This standalone exercise does not publish to Kafka. For the full .NET pipeline use Docker Compose below.
 
@@ -12,9 +31,9 @@ Run `python scripts/try_stack.py` from a checkout with Docker Compose v2 and Pyt
 
 **quit** tears down this session and its database volume. Keep the terminal open until cleanup finishes. Ports are bound to loopback. A forced process kill can leave resources behind. Only the API is intended for host access, with Kafka clients running inside Compose. CI runs a fresh create, retry, reserve, complete and trace cycle.
 
-![Blackbox order console with inventory, consumer receipts and connected Kafka spans](docs/operations.jpg)
+[Run locally](#run-locally) · [Recorded API](https://portfolio.michaelrusinek.workers.dev/api/blackbox/v1/orders) · [Measurement guide](docs/operations.md)
 
-I stopped the worker, submitted 12 synthetic orders and restarted it with 28 events waiting in PostgreSQL. All 28 reached the Inbox. Both Kafka partitions reported zero lag, but a simulated carrier failure left a dead letter. Select **Kafka & DLQ → Failed dispatch** to see why the order still holds stock.
+## Worker recovery
 
 | Question | Evidence |
 | --- | --- |
@@ -341,5 +360,3 @@ See [`docs/PROJECT_PLAN.md`](docs/PROJECT_PLAN.md). Next reliability milestones 
 ## Copyright and reuse
 
 Original project code and documentation by Michał Rusinek (Mr444-dev) are not offered under an open-source license; all rights are reserved. See [LICENSE](LICENSE). Third-party dependencies and assets remain under their respective licenses.
-
-
